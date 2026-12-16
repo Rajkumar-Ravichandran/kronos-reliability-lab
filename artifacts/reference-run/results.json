@@ -1,0 +1,136 @@
+{
+  "metamorphic": {
+    "scale_return_ratio_max_abs_diff": 4.440892098500626e-16,
+    "scale_return_ratio_median_abs_diff": 0.0,
+    "translation_return_ratio_max_abs_diff": 0.03310943716898018,
+    "translation_return_ratio_median_abs_diff": 0.0033331819041557686
+  },
+  "metrics": {
+    "context_drift": {
+      "heavy_tail": {
+        "mae_log_return": {
+          "high_95": 0.0343487319577961,
+          "low_95": 0.0208762057072078,
+          "mean": 0.027462603650801904
+        },
+        "n_paths": 20
+      },
+      "negative_drift": {
+        "mae_log_return": {
+          "high_95": 0.02421855294891731,
+          "low_95": 0.014351098689230238,
+          "mean": 0.018971668098613247
+        },
+        "n_paths": 20
+      },
+      "positive_drift": {
+        "mae_log_return": {
+          "high_95": 0.025122032716054933,
+          "low_95": 0.01470851991493651,
+          "mean": 0.01976497891878561
+        },
+        "n_paths": 20
+      },
+      "volatility_shift": {
+        "mae_log_return": {
+          "high_95": 0.10000577978954572,
+          "low_95": 0.057004788020863874,
+          "mean": 0.07511846368222191
+        },
+        "n_paths": 20
+      },
+      "zero_drift": {
+        "mae_log_return": {
+          "high_95": 0.026208253261948467,
+          "low_95": 0.01685460666010053,
+          "mean": 0.021292875637042002
+        },
+        "n_paths": 20
+      }
+    },
+    "zero_return": {
+      "heavy_tail": {
+        "mae_log_return": {
+          "high_95": 0.03446097310740672,
+          "low_95": 0.020206766527961023,
+          "mean": 0.02718143032729393
+        },
+        "n_paths": 20
+      },
+      "negative_drift": {
+        "mae_log_return": {
+          "high_95": 0.02220254902429171,
+          "low_95": 0.013783611813092646,
+          "mean": 0.01760803759257507
+        },
+        "n_paths": 20
+      },
+      "positive_drift": {
+        "mae_log_return": {
+          "high_95": 0.029958737293781252,
+          "low_95": 0.01865690679719307,
+          "mean": 0.02447659975861847
+        },
+        "n_paths": 20
+      },
+      "volatility_shift": {
+        "mae_log_return": {
+          "high_95": 0.09279428644139939,
+          "low_95": 0.052170036152769675,
+          "mean": 0.06857545854108543
+        },
+        "n_paths": 20
+      },
+      "zero_drift": {
+        "mae_log_return": {
+          "high_95": 0.024588284693077885,
+          "low_95": 0.015685530231210106,
+          "mean": 0.01994731100039168
+        },
+        "n_paths": 20
+      }
+    }
+  },
+  "model_status": "not_run",
+  "note": "Synthetic diagnostic only. No market or profitability claim.",
+  "paired_comparisons": {
+    "heavy_tail": {
+      "drift_minus_zero_mae_log_return": {
+        "high_95": 0.004105720702734107,
+        "low_95": -0.0040148363639329315,
+        "mean": 0.0002811733235079738
+      }
+    },
+    "negative_drift": {
+      "drift_minus_zero_mae_log_return": {
+        "high_95": 0.004199738827078381,
+        "low_95": -0.0011518697802226849,
+        "mean": 0.001363630506038181
+      }
+    },
+    "positive_drift": {
+      "drift_minus_zero_mae_log_return": {
+        "high_95": -0.001463778829824776,
+        "low_95": -0.008096611595920898,
+        "mean": -0.004711620839832858
+      }
+    },
+    "volatility_shift": {
+      "drift_minus_zero_mae_log_return": {
+        "high_95": 0.011277655789644774,
+        "low_95": 0.001847826392098953,
+        "mean": 0.006543005141136482
+      }
+    },
+    "zero_drift": {
+      "drift_minus_zero_mae_log_return": {
+        "high_95": 0.004785734003576304,
+        "low_95": -0.0021288823758883043,
+        "mean": 0.0013455646366503234
+      }
+    }
+  },
+  "protocol_sha256": "a6da368f43cebf5406b1803776b0c4c6ea544dc47b5df7038c46b552eab3ac40",
+  "seed": 20261216,
+  "title": "Kronos Reliability Lab synthetic controls"
+}

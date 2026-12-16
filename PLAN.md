@@ -34,7 +34,7 @@ Kronos is a fast-growing, finance-specific time-series model. A conventional ben
 - Primary: mean absolute cumulative log-return error over each forecast horizon, compared with the zero-return baseline.
 - Secondary: close-level absolute percentage error, directional accuracy, and forecast drift bias.
 - Uncertainty: paired bootstrap interval over path-level metric differences.
-- Metamorphic: maximum and median difference in relative-return forecasts after additive price translation and multiplicative scaling.
+- Metamorphic: maximum and median difference in relative-return forecasts after multiplicative scaling, plus a separate additive-translation sensitivity diagnostic.
 - No single metric is treated as proof of profitability. Report sample counts and every baseline beside model scores.
 
 ## Test plan

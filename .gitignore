@@ -2,7 +2,6 @@
 __pycache__/
 .pytest_cache/
 *.py[cod]
-artifacts/*
-!artifacts/.gitkeep
 models/
 .DS_Store
+artifacts/local-run/
