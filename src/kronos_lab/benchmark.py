@@ -98,7 +98,7 @@ def run_benchmark(forecaster=None) -> dict:
                     seed=seed,
                 )
                 model_score = score_forecast(actual, predicted, last_close)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - record one failed forecast and continue
                 model_failures.append({
                     "scenario": scenario.name,
                     "path_id": path_id,
@@ -137,7 +137,7 @@ def run_benchmark(forecaster=None) -> dict:
                         metamorphic_differences[name].extend(
                             abs(a - b) for a, b in zip(base_ratio, altered_ratio)
                         )
-                    except Exception as exc:
+                    except Exception as exc:  # noqa: BLE001 - record one failed forecast and continue
                         metamorphic_failures.append({
                             "scenario": scenario.name,
                             "path_id": path_id,

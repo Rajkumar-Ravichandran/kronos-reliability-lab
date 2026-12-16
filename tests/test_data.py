@@ -1,3 +1,4 @@
+import itertools
 import math
 
 import pytest
@@ -21,8 +22,8 @@ def test_invalid_path_inputs_fail():
 def test_price_transform_preserves_log_returns():
     path = generate_path(Scenario("x"), seed=9, length=12)
     changed = transform_prices(path, scale=2.5)
-    original_returns = [math.log(b.close / a.close) for a, b in zip(path, path[1:])]
-    changed_returns = [math.log(b.close / a.close) for a, b in zip(changed, changed[1:])]
+    original_returns = [math.log(b.close / a.close) for a, b in itertools.pairwise(path)]
+    changed_returns = [math.log(b.close / a.close) for a, b in itertools.pairwise(changed)]
     assert changed_returns == pytest.approx(original_returns)
 
 

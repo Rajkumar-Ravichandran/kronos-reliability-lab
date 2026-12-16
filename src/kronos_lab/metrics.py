@@ -1,6 +1,7 @@
 """Leakage-safe forecasts and independent-path bootstrap metrics."""
 from __future__ import annotations
 
+import itertools
 import math
 import random
 
@@ -12,7 +13,7 @@ def zero_return(context: list[float], horizon: int) -> list[float]:
 
 def drift_forecast(context: list[float], horizon: int) -> list[float]:
     _validate(context, horizon)
-    mean_return = sum(math.log(b / a) for a, b in zip(context, context[1:])) / (len(context) - 1)
+    mean_return = sum(math.log(b / a) for a, b in itertools.pairwise(context)) / (len(context) - 1)
     return [context[-1] * math.exp(mean_return * step) for step in range(1, horizon + 1)]
 
 

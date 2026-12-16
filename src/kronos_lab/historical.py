@@ -144,7 +144,7 @@ def _evaluate_one(series, quarter_start, forecaster, context_length, horizon):
                 "actual_close": actual,
                 "predicted_close": prediction,
             }
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - record one failed forecast and continue
             model_case = {
                 "status": "failed",
                 "ticker": series.ticker,
