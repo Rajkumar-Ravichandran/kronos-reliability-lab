@@ -5,5 +5,9 @@ __pycache__/
 models/
 .DS_Store
 artifacts/local-run/
+artifacts/historical-run/
+artifacts/historical-run-kronos-mini/
+artifacts/historical-run-kronos-full/
+artifacts/historical-run-kronos-mini/
 
 *.egg-info/

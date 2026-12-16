@@ -4,6 +4,34 @@ An offline audit bench for financial time-series models. It generates OHLCV path
 
 This is a model reliability study. It does not provide investment advice or claim that synthetic results predict market performance.
 
+## Historical OHLCV diagnostic
+
+The project also supports a separate quarterly walk-forward evaluation on the fixed daily equity panel deposited at [Zenodo, DOI 10.5281/zenodo.20192822](https://doi.org/10.5281/zenodo.20192822). Download the dataset from its record and extract the per-ticker CSV files to a local folder. The loader reads local files only. It does not download data. It rejects invalid candles and dates, removes VIX from the default equity panel, and intersects dates across selected tickers without filling missing sessions. The source CSVs and generated per-case results are private local files and are excluded from Git.
+
+Run the dependency-free baseline evaluation with Python 3.12 or later.
+
+```bash
+kronos-lab run-historical \\
+  --data-dir /path/to/daily_ohlcv \\
+  --out artifacts/historical-run
+```
+
+This compares zero-return and context-drift baselines at quarterly origins. Each forecast uses 90 shared sessions through the origin and predicts the next 10. The report gives equally weighted quarter aggregates, paired comparisons, and exploratory four-quarter moving-block intervals. The JSON contains detailed case-level scores and data fingerprints. Keep it local because it contains price-level case data.
+
+To run the pinned Kronos-mini checkpoint, install the optional model dependencies and clone the official source repository. The first model run may access the public Hugging Face checkpoint if it is not cached. It does not require an API key.
+
+```bash
+python -m pip install -e '.[kronos,test]'
+git clone git@github.com:shiyu-coder/Kronos.git /path/to/Kronos
+kronos-lab run-kronos-historical \\
+  --data-dir /path/to/daily_ohlcv \\
+  --upstream-dir /path/to/Kronos \\
+  --device auto \\
+  --out artifacts/historical-run-kronos
+```
+
+The dataset contains 20 selected equities, is not a point-in-time universe, and ends in March 2025. Kronos pretraining dates are unknown, so overlap is possible. Close prices omit dividends. Forecast accuracy does not establish profitability. See [`PLAN_HISTORICAL_TRACK.md`](PLAN_HISTORICAL_TRACK.md) for the frozen protocol, provenance, observed reference run and limits.
+
 ## Run the offline baseline benchmark
 
 Python 3.12 or later is required.
@@ -72,6 +100,7 @@ The model scale check found a maximum relative-forecast difference of 0.000843 a
 - [Kronos paper](https://arxiv.org/abs/2508.02739). Our forecast sampling settings follow its reported price-forecast configuration. Its evaluation covers real held-out market data, many baselines, volatility forecasts, generated sequences, and a Qlib investment simulation.
 - [Official Kronos source](https://github.com/shiyu-coder/Kronos), pinned to commit `67b630e67f6a18c9e9be918d9b4337c960db1e9a` for the reference run.
 - [Kronos-mini model card](https://huggingface.co/NeoQuasar/Kronos-mini) and [2k tokenizer model card](https://huggingface.co/NeoQuasar/Kronos-Tokenizer-2k). Both list MIT licensing. The reference artifact records exact checkpoint revisions.
+- [Historical OHLCV dataset](https://doi.org/10.5281/zenodo.20192822), used only for the local historical diagnostic. The dataset itself is not included in this repository.
 
 ## Limits
 
