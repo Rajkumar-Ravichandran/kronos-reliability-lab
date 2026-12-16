@@ -1,12 +1,12 @@
 """Deterministic synthetic benchmark with independent paths as sampling units."""
 from __future__ import annotations
 
-from dataclasses import asdict
 import hashlib
 import json
 import platform
-from pathlib import Path
 import sys
+from dataclasses import asdict
+from pathlib import Path
 
 from .data import Scenario, generate_path, transform_prices
 from .metrics import drift_forecast, path_bootstrap_interval, score_forecast, zero_return

@@ -1,9 +1,9 @@
 """Controlled OHLCV path generation with documented stochastic processes."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
 import math
 import random
+from dataclasses import asdict, dataclass
 
 
 @dataclass(frozen=True)
@@ -79,8 +79,8 @@ def validate_candle(c: Candle) -> None:
         not math.isfinite(v) for k, v in values.items() if k != "timestamp"
     ):
         raise ValueError("candle values must be finite and timestamp must be an integer")
-    if min(c.open, c.high, c.low, c.close, c.volume) <= 0:
-        raise ValueError("prices and volume must be positive")
+    if min(c.open, c.high, c.low, c.close) <= 0 or c.volume < 0:
+        raise ValueError("prices must be positive and volume must be nonnegative")
     if c.low > min(c.open, c.close) or c.high < max(c.open, c.close):
         raise ValueError("candle high/low do not contain open and close")
 

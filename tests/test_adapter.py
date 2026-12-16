@@ -1,5 +1,7 @@
 import math
+
 import pytest
+
 from kronos_lab.kronos_adapter import load_kronos, validate_close_forecasts
 
 

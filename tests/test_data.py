@@ -1,5 +1,7 @@
 import math
+
 import pytest
+
 from kronos_lab.data import Scenario, generate_path, transform_prices
 
 

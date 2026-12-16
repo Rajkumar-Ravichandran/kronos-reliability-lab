@@ -77,3 +77,36 @@ def path_bootstrap_interval(
         "low_95": means[int(0.025 * replicates)],
         "high_95": means[min(replicates - 1, int(0.975 * replicates))],
     }
+
+
+def moving_block_bootstrap_interval(
+    values: list[float], *, seed: int, replicates: int, block_length: int
+) -> dict[str, float]:
+    """Bootstrap a chronological series with circular contiguous blocks."""
+    if (
+        not values
+        or not isinstance(replicates, int)
+        or isinstance(replicates, bool)
+        or replicates < 100
+        or not isinstance(block_length, int)
+        or isinstance(block_length, bool)
+        or not 1 <= block_length <= len(values)
+        or any(not math.isfinite(value) for value in values)
+    ):
+        raise ValueError("values must be finite and block/replicate counts must be valid")
+    rng = random.Random(seed)
+    n = len(values)
+    blocks_needed = math.ceil(n / block_length)
+    means = []
+    for _ in range(replicates):
+        sample = []
+        for _ in range(blocks_needed):
+            start = rng.randrange(n)
+            sample.extend(values[(start + offset) % n] for offset in range(block_length))
+        means.append(sum(sample[:n]) / n)
+    means.sort()
+    return {
+        "mean": sum(values) / n,
+        "low_95": means[int(0.025 * replicates)],
+        "high_95": means[min(replicates - 1, int(0.975 * replicates))],
+    }

@@ -1,10 +1,11 @@
 """Optional adapter for the official Kronos implementation and public checkpoints."""
 from __future__ import annotations
-from datetime import datetime
+
 import math
-from pathlib import Path
 import subprocess
 import sys
+from datetime import datetime
+from pathlib import Path
 
 
 def validate_close_forecasts(values, horizon: int) -> list[float]:
@@ -30,17 +31,29 @@ class KronosForecaster:
         self.sample_count = 10
         self.source_revision = "unknown"
 
-    def __call__(self, candles, *, context_start: int, context_end: int, horizon: int, seed: int) -> list[float]:
+    def __call__(
+        self,
+        candles,
+        *,
+        context_start: int,
+        context_end: int,
+        horizon: int,
+        seed: int,
+        x_timestamps=None,
+        y_timestamps=None,
+    ) -> list[float]:
         import pandas as pd
         import torch
 
-        start = datetime(2025, 1, 1)
-        timestamps = pd.date_range(start=start, periods=len(candles), freq="h")
+        if x_timestamps is None or y_timestamps is None:
+            start = datetime(2025, 1, 1)
+            timestamps = pd.date_range(start=start, periods=len(candles), freq="h")
+            x_timestamps = timestamps[context_start:context_end]
+            y_timestamps = timestamps[context_end : context_end + horizon]
         context = candles[context_start:context_end]
         x_df = pd.DataFrame(
             [{"open": c.open, "high": c.high, "low": c.low, "close": c.close, "volume": c.volume} for c in context]
         )
-        prediction_times = timestamps[context_end:context_end + horizon]
         cpu_rng_state = torch.random.get_rng_state()
         mps_rng_state = torch.mps.get_rng_state() if self.device.startswith("mps") else None
         cuda_rng_state = torch.cuda.get_rng_state(self.device) if self.device.startswith("cuda") else None
@@ -52,8 +65,8 @@ class KronosForecaster:
                 torch.cuda.manual_seed(seed)
             pred = self.predictor.predict(
                 df=x_df,
-                x_timestamp=pd.Series(timestamps[context_start:context_end]),
-                y_timestamp=pd.Series(prediction_times),
+                x_timestamp=pd.Series(x_timestamps),
+                y_timestamp=pd.Series(y_timestamps),
                 pred_len=horizon,
                 T=self.temperature,
                 top_p=self.top_p,
