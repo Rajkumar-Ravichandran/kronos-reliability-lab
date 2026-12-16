@@ -38,6 +38,8 @@ def score_forecast(actual: list[float], predicted: list[float], last_close: floa
     predicted_cumulative = [math.log(value / last_close) for value in predicted]
     actual_steps = [math.log(b / a) for a, b in zip([last_close, *actual[:-1]], actual)]
     predicted_steps = [math.log(b / a) for a, b in zip([last_close, *predicted[:-1]], predicted)]
+    actual_realized_variance = sum(value * value for value in actual_steps)
+    predicted_realized_variance = sum(value * value for value in predicted_steps)
     directional_samples = [(a, p) for a, p in zip(actual_steps, predicted_steps) if abs(a) > 1e-12]
     direction = (
         sum(abs(p) > 1e-12 and (a > 0) == (p > 0) for a, p in directional_samples)
@@ -52,6 +54,9 @@ def score_forecast(actual: list[float], predicted: list[float], last_close: floa
         "close_level_ape": sum(abs(a - p) / a for a, p in zip(actual, predicted)) / len(actual),
         "step_directional_accuracy": direction,
         "forecast_drift_bias": sum(predicted_cumulative) / len(predicted_cumulative),
+        "realized_variance_absolute_error": abs(
+            actual_realized_variance - predicted_realized_variance
+        ),
     }
 
 

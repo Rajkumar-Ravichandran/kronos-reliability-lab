@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from kronos_lab.metrics import drift_forecast, path_bootstrap_interval, score_forecast, zero_return
@@ -12,6 +14,13 @@ def test_perfect_forecast_has_zero_error():
     score = score_forecast([11, 12], [11, 12], 10)
     assert score["mean_abs_cumulative_log_return_error"] == pytest.approx(0)
     assert score["close_level_ape"] == pytest.approx(0)
+    assert score["realized_variance_absolute_error"] == pytest.approx(0)
+
+
+def test_realized_variance_error_uses_forecast_origin_and_close_to_close_returns():
+    score = score_forecast([11, 10], [10, 10], 10)
+    expected_actual_variance = math.log(11 / 10) ** 2 + math.log(10 / 11) ** 2
+    assert score["realized_variance_absolute_error"] == pytest.approx(expected_actual_variance)
 
 
 def test_bootstrap_is_deterministic_and_ordered():

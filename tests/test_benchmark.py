@@ -19,11 +19,15 @@ def test_benchmark_artifact_is_reproducible_and_report_explains_limits():
     assert first == second
     assert first["protocol_sha256"] == protocol_hash()
     assert first["model_status"] == "not_run"
+    assert "realized_variance_absolute_error" in first["metrics"]["zero_return"]["zero_drift"]
+    assert set(first["paired_realized_variance_comparisons"]) == set(first["paired_comparisons"])
     assert set(first["paired_comparisons"]) == {"zero_drift", "positive_drift", "negative_drift", "volatility_shift_observed", "volatility_shift_unseen", "student_t_df3"}
     html = render_report(first)
     assert "synthetic" in html.lower()
     assert "or predict market returns" in html
     assert "<svg" in html and "95% path-bootstrap interval" in html
+    assert "Secondary realized-variance diagnostic" in html
+    assert "does not measure calibration of a forecast distribution" in html
 
 
 def test_forecaster_is_scored_on_all_paths_and_compared_with_baselines():
@@ -45,4 +49,5 @@ def test_forecaster_is_scored_on_all_paths_and_compared_with_baselines():
     assert len(result["path_results"]["kronos"]["zero_drift"]) == 20
     assert len(result["path_results"]["kronos"]["zero_drift"][0]["predicted_close"]) == 16
     assert "kronos_minus_zero_return" in result["paired_comparisons"]["zero_drift"]
+    assert "kronos_minus_zero_return" in result["paired_realized_variance_comparisons"]["zero_drift"]
     assert result["metamorphic"]["scale_point_comparisons"] == 480

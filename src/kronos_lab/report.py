@@ -4,6 +4,7 @@ from html import escape
 
 def render_report(result: dict) -> str:
     rows = []
+    variance_rows = []
     labels, bars = [], []
     for model, scenarios in result["metrics"].items():
         for scenario, metrics in scenarios.items():
@@ -12,6 +13,13 @@ def render_report(result: dict) -> str:
                 f"<tr><td>{escape(model)}</td><td>{escape(scenario)}</td>"
                 f"<td>{interval['mean']:.6f}</td>"
                 f"<td>{interval['low_95']:.6f}–{interval['high_95']:.6f}</td>"
+                f"<td>{metrics['n_paths']}</td></tr>"
+            )
+            variance = metrics["realized_variance_absolute_error"]
+            variance_rows.append(
+                f"<tr><td>{escape(model)}</td><td>{escape(scenario)}</td>"
+                f"<td>{variance['mean']:.6f}</td>"
+                f"<td>{variance['low_95']:.6f}–{variance['high_95']:.6f}</td>"
                 f"<td>{metrics['n_paths']}</td></tr>"
             )
             labels.append(f"{model} · {scenario}")
@@ -34,6 +42,17 @@ def render_report(result: dict) -> str:
                 f"[{interval['low_95']:.6f}, {interval['high_95']:.6f}]"
             )
         pair_rows.append(f"<li><strong>{escape(scenario)}</strong> {' · '.join(values)}</li>")
+    variance_pair_rows = []
+    for scenario, comparisons in result["paired_realized_variance_comparisons"].items():
+        values = []
+        for name, interval in comparisons.items():
+            values.append(
+                f"{escape(name)} = {interval['mean']:.6f} "
+                f"[{interval['low_95']:.6f}, {interval['high_95']:.6f}]"
+            )
+        variance_pair_rows.append(
+            f"<li><strong>{escape(scenario)}</strong> {' · '.join(values)}</li>"
+        )
 
     model = result["model"]
     model_line = "No model checkpoint was loaded."
@@ -69,6 +88,9 @@ svg{{width:100%;height:auto;background:#f8faf9;border-radius:12px}}small{{color:
 <h2>Path-level results</h2>
 <table><thead><tr><th>Forecast</th><th>Scenario</th><th>Mean error</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 <h2>Paired forecast differences</h2><p>Each value is the first forecast minus the second forecast. Negative values favor the first forecast. The bootstrap resamples matched paths.</p><ul>{''.join(pair_rows)}</ul>
+<h2>Secondary realized-variance diagnostic</h2><p>For each path, realized variance is the sum of squared close-to-close log returns over the horizon, following the paper's price-path approach. This score compares one forecast path with one realized path. It does not measure calibration of a forecast distribution. Lower absolute error is better.</p>
+<table><thead><tr><th>Forecast</th><th>Scenario</th><th>Mean absolute variance error</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(variance_rows)}</tbody></table>
+<h3>Paired realized-variance differences</h3><p>Each value is the first forecast minus the second. Negative values favor the first forecast.</p><ul>{''.join(variance_pair_rows)}</ul>
 <h2>Metamorphic checks</h2><p>Price scaling by 3, relative forecast change: {escape(scale_text)}.</p><p>Adding 75 to every price, relative forecast change: {escape(shift_text)}. Each model check covers five paths per scenario, 30 total paths.</p>
 <h2>Run provenance</h2><p>Protocol <code>{result['protocol_sha256']}</code>. Implementation <code>{result['implementation_sha256']}</code>. Status <strong>{result['model_status']}</strong>.</p><p>{model_line}</p>
 <small>Deterministic synthetic diagnostic. No investment advice.</small></main></body></html>'''

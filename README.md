@@ -68,15 +68,18 @@ The default model and tokenizer use pinned revisions. The run uses 96 hourly can
 - 20 independent paths per process with fixed seeds.
 - Zero-return and context-drift forecasts.
 - Mean absolute cumulative log-return error across the 16-step horizon, close-level percentage error, step-direction accuracy, and forecast drift bias.
+- Secondary realized-variance error, computed as the absolute difference between actual and forecast horizon sums of squared close-to-close log returns. Paired path-bootstrap intervals compare this diagnostic across models.
 - 95% path bootstrap intervals and paired error differences.
 - Forecast sensitivity to multiplicative scale and additive price shifts.
 - OHLCV validity, deterministic generation, finite values, and metric input checks.
 
 The protocol hash identifies the scenarios, sample counts, horizons, sampling settings, bootstrap seed, and bootstrap count. Each result records checkpoint revisions, upstream source commit, environment, and hashes of the implementation files. The model check uses five paths per scenario. The 20 paths in each scenario and five paths in each transformation check are small diagnostic samples. They do not support broad claims about model reliability.
 
+The realized-variance score is a secondary path-level diagnostic. It does not test whether Kronos's stochastic forecast distribution is calibrated. The adapter averages forecast samples before scoring, so this metric compares the variance of one averaged forecast path with the realized path. Treat it as a limited diagnostic, not as a volatility-risk estimate.
+
 ## Research context
 
-The Kronos paper evaluates price, return, volatility, generated-candle, and investment-simulation tasks. It compares against 25 baselines and uses held-out real financial datasets. This project asks a narrower complementary question. It tests whether a released checkpoint behaves sensibly on known synthetic processes and whether simple baselines can match it under those controls. Synthetic scores do not reproduce or challenge the paper's market-data results.
+The Kronos paper evaluates price, return, volatility, generated-candle, and investment-simulation tasks. It compares against 25 baselines and uses held-out real financial datasets. This project asks a narrower complementary question. It tests whether a released checkpoint behaves sensibly on known synthetic processes and whether simple baselines can match it under those controls. Its added realized-variance error follows the paper's path-based idea, with a smaller, controlled sample and explicit limits. Synthetic scores do not reproduce or challenge the paper's market-data results.
 
 ## Reference result
 
