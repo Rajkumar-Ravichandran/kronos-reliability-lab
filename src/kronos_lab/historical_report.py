@@ -55,8 +55,26 @@ def render_historical_report(result: dict) -> str:
                 )
     data = result["data"]
     model = result.get("model") or {}
+    volatility = result.get("volatility_proxy") or {}
+    volatility_labels = {
+        "rolling_mean_22": "22-session mean",
+        "persistence": "Persistence",
+        "har_abs_return": "HAR absolute-return OLS",
+        "kronos_close_derived": "Kronos close-derived",
+    }
+    volatility_rows = []
+    for name, summary in volatility.get("summaries", {}).items():
+        overall = summary["overall"]
+        volatility_rows.append(
+            f"<tr><th>{html.escape(volatility_labels.get(name, name))}</th>"
+            f"<td>{overall['mae_absolute_return']:.6f}</td>"
+            f"<td>{overall['rmse_absolute_return']:.6f}</td>"
+            f"<td>{overall['qlike_squared_proxy']:.5f}</td>"
+            f"<td>{summary['n_asset_quarters']}</td></tr>"
+        )
     provenance = {
         "protocol_sha256": result["protocol_sha256"],
+        "volatility_protocol_sha256": volatility.get("protocol_sha256"),
         "implementation_sha256": result["implementation_sha256"],
         "input_sha256": data["input_sha256"],
         "model": model,
@@ -85,6 +103,7 @@ table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}th
 <div class="card"><div class="label">Asset-quarter forecasts</div><div class="value">{data['completed_asset_quarters']:,}</div></div>
 <div class="card"><div class="label">Forecast horizon</div><div class="value">{result['protocol']['forecast_horizon_sessions']} sessions</div></div></div>
 <section><h2>Primary result</h2><p>Mean absolute cumulative log-return error. Lower is better. Each quarter first averages available ticker scores, then quarters receive equal weight.</p><div class="scroll"><table><thead><tr><th>Forecast</th><th>Mean error</th><th>Asset-quarters</th><th>Quarters</th><th>95% quarter-block interval</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div></section>
+<section><h2>One-session volatility-proxy result</h2><p>Target is the next session absolute close-to-close simple return. Lower scores are better. Overall values give each quarter equal weight. This is a daily proxy, not intraday realized volatility. HAR fallback cases: {volatility.get('har_fallback_count', 0)}. Kronos coverage across these origins: {volatility.get('kronos_forecast_success_count', 0)} complete, {volatility.get('kronos_forecast_failure_count', 0)} failed, {volatility.get('kronos_invalid_output_count', 0)} invalid, and {volatility.get('kronos_not_run_count', 0)} not run.</p><div class="scroll"><table><thead><tr><th>Forecast</th><th>MAE</th><th>RMSE</th><th>QLIKE</th><th>Asset-quarters</th></tr></thead><tbody>{''.join(volatility_rows) or '<tr><td colspan="5">No eligible quarterly origins</td></tr>'}</tbody></table></div></section>
 <section><h2>How each forecast is scored</h2><svg role="img" aria-labelledby="flow-title flow-desc" viewBox="0 0 900 150" width="100%" height="150"><title id="flow-title">Walk-forward forecast timeline</title><desc id="flow-desc">Ninety historical shared sessions lead to an origin. The model forecasts the following ten shared sessions, which are then scored.</desc><rect x="18" y="42" width="500" height="52" rx="12" fill="#dce8f7"/><text x="268" y="74" text-anchor="middle" fill="#174ea6" font-size="18">90 shared sessions · context</text><line x1="518" y1="68" x2="570" y2="68" stroke="#526171" stroke-width="3"/><polygon points="570,68 558,61 558,75" fill="#526171"/><circle cx="600" cy="68" r="10" fill="#174ea6"/><text x="600" y="120" text-anchor="middle" fill="#526171" font-size="14">forecast origin</text><rect x="632" y="42" width="250" height="52" rx="12" fill="#d8f0e5"/><text x="757" y="74" text-anchor="middle" fill="#176548" font-size="18">10 sessions · scored</text></svg><p>Each origin is the first available shared trading session in its calendar quarter. The context includes the origin close. Target prices follow the origin. Missing sessions are never filled.</p></section>
 <section><h2>Paired comparisons</h2><p>Negative values favor the first forecast in the comparison. The moving-block interval is exploratory.</p><div class="scroll"><table><thead><tr><th>Difference</th><th>Mean</th><th>Paired asset-quarters</th><th>95% interval</th></tr></thead><tbody>{''.join(comparisons)}</tbody></table></div></section>
 <section><h2>Where errors vary</h2><p>These tables show primary error by ticker and quarter. Lower is better. They support inspection of concentration and time variation.</p><details><summary>Per-ticker results</summary><div class="scroll"><table><thead><tr><th>Ticker</th><th>Forecast</th><th>Mean error</th></tr></thead><tbody>{''.join(ticker_rows)}</tbody></table></div></details><details><summary>Per-quarter results</summary><div class="scroll"><table><thead><tr><th>Quarter</th><th>Forecast</th><th>Mean error</th></tr></thead><tbody>{''.join(quarter_rows)}</tbody></table></div></details></section>

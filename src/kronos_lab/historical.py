@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .metrics import drift_forecast, moving_block_bootstrap_interval, score_forecast, zero_return
 from .real_data import DailySeries, panel_fingerprint
+from .volatility import evaluate_volatility
 
 DATASET_DOI = "10.5281/zenodo.20192822"
 DATASET_URL = f"https://doi.org/{DATASET_DOI}"
@@ -278,6 +279,7 @@ def run_historical(
         "src/kronos_lab/kronos_adapter.py",
         "src/kronos_lab/historical_report.py",
         "src/kronos_lab/data.py",
+        "src/kronos_lab/volatility.py",
     )
     implementation = hashlib.sha256()
     for relative in implementation_files:
@@ -303,6 +305,12 @@ def run_historical(
             "forecast_failure_count": len(model_failures),
             "failures": model_failures,
         }
+    volatility = evaluate_volatility(
+        panel,
+        model_cases,
+        start=start,
+        end=end,
+    )
     return {
         "title": "Kronos Reliability Lab historical OHLCV diagnostic",
         "protocol_sha256": protocol_hash(),
@@ -340,6 +348,7 @@ def run_historical(
         "model_status": "not_run" if forecaster is None else "complete" if not model_failures else "partial",
         "model": model_info,
         "metrics": summaries,
+        "volatility_proxy": volatility,
         "paired_comparisons": paired,
         "case_scores": baseline_cases,
         "model_case_results": model_cases,

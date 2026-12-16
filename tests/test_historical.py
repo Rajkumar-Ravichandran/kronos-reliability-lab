@@ -103,6 +103,7 @@ def test_model_failure_does_not_remove_baselines():
     assert result["model_status"] == "partial"
     assert result["metrics"]["zero_return"]["overall"]["mean_abs_cumulative_log_return_error"]["mean"] is not None
     assert result["model"]["forecast_failure_count"] == 1
+    assert result["volatility_proxy"]["kronos_forecast_failure_count"] == 1
 
 
 def test_report_shows_primary_result_ticker_quarter_and_limits():
@@ -113,6 +114,7 @@ def test_report_shows_primary_result_ticker_quarter_and_limits():
     assert "Walk-forward forecast timeline" in report
     assert "Per-ticker results" in report and "Per-quarter results" in report
     assert "pretraining overlap is unknown" in report
+    assert "One-session volatility-proxy result" in report
     assert "No investment recommendation" in report
 
 

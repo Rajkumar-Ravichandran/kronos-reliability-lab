@@ -18,6 +18,8 @@ kronos-lab run-historical \
 
 This compares zero-return and context-drift baselines at quarterly origins. Each forecast uses 90 shared sessions through the origin and predicts the next 10. The report gives equally weighted quarter aggregates, paired comparisons, and exploratory four-quarter moving-block intervals. The JSON contains detailed case-level scores and data fingerprints. Keep it local because it contains price-level case data.
 
+The same run also evaluates a separate one-session volatility-proxy task. It compares a 22-session rolling mean, persistence, and an OLS HAR model with daily, weekly, and monthly absolute-return features. It measures MAE, RMSE, and QLIKE on squared absolute-return proxies. It derives a Kronos estimate from the first close in the existing forecast path when that forecast succeeds. This task uses close-to-close daily data. It does not use intraday realized volatility. Its protocol hash is separate from the price forecast protocol. The Kronos output is a sampled-path mean and is not a calibrated volatility distribution.
+
 To run the pinned Kronos-mini checkpoint, install the optional model dependencies and clone the official source repository. The first model run may access the public Hugging Face checkpoint if it is not cached. It does not require an API key.
 
 ```bash
@@ -31,6 +33,8 @@ kronos-lab run-kronos-historical \
 ```
 
 The dataset contains 20 selected equities, is not a point-in-time universe, and ends in March 2025. Kronos pretraining dates are unknown, so overlap is possible. Close prices omit dividends. Forecast accuracy does not establish profitability. See [`PLAN_HISTORICAL_TRACK.md`](PLAN_HISTORICAL_TRACK.md) for the frozen protocol, provenance, observed reference run and limits.
+
+The volatility-proxy evaluation uses first-session quarterly origins and one-step targets. HAR features use only returns known at the origin. OLS fits on up to 252 prior observations. The fixed panel is small and selected by the dataset authors. Treat these results as a local diagnostic, not as a replication of large-panel studies or as evidence about future performance.
 
 ## Run the offline baseline benchmark
 
@@ -101,6 +105,7 @@ The model scale check found a maximum relative-forecast difference of 0.000843 a
 ## References
 
 - [Kronos paper](https://arxiv.org/abs/2508.02739). Our forecast sampling settings follow its reported price-forecast configuration. Its evaluation covers real held-out market data, many baselines, volatility forecasts, generated sequences, and a Qlib investment simulation.
+- [Zhong, Fu, and Zhu (2026), “Foundation models do not beat simple volatility benchmarks”](https://doi.org/10.1016/j.frl.2026.110606). This study motivates the separate daily volatility-proxy task. It reports a much larger Chinese A-share panel and uses its own evaluation design. Our small U.S. equity diagnostic is not a replication.
 - [Official Kronos source](https://github.com/shiyu-coder/Kronos), pinned to commit `67b630e67f6a18c9e9be918d9b4337c960db1e9a` for the reference run.
 - [Kronos-mini model card](https://huggingface.co/NeoQuasar/Kronos-mini) and [2k tokenizer model card](https://huggingface.co/NeoQuasar/Kronos-Tokenizer-2k). Both list MIT licensing. The reference artifact records exact checkpoint revisions.
 - [Historical OHLCV dataset](https://doi.org/10.5281/zenodo.20192822), used only for the local historical diagnostic. The dataset itself is not included in this repository.
