@@ -19,8 +19,30 @@ def test_benchmark_artifact_is_reproducible_and_report_explains_limits():
     assert first == second
     assert first["protocol_sha256"] == protocol_hash()
     assert first["model_status"] == "not_run"
-    assert set(first["paired_comparisons"]) == {"zero_drift", "positive_drift", "negative_drift", "volatility_shift", "heavy_tail"}
+    assert set(first["paired_comparisons"]) == {"zero_drift", "positive_drift", "negative_drift", "volatility_shift_observed", "volatility_shift_unseen", "student_t_df3"}
     html = render_report(first)
     assert "synthetic" in html.lower()
     assert "or predict market returns" in html
-    assert "<svg" in html and "95% bootstrap interval" in html
+    assert "<svg" in html and "95% path-bootstrap interval" in html
+
+
+def test_forecaster_is_scored_on_all_paths_and_compared_with_baselines():
+    class LastValueModel:
+        model_id = "fixture/last-value"
+        model_revision = "fixture-sha"
+        tokenizer_id = "fixture/tokenizer"
+        tokenizer_revision = "fixture-tokenizer-sha"
+        device = "cpu"
+
+        def __call__(self, candles, *, context_start, context_end, horizon, seed):
+            return [candles[context_end - 1].close] * horizon
+
+    result = run_benchmark(forecaster=LastValueModel())
+    assert result["model_status"] == "complete"
+    assert result["model"]["forecast_count"] == 120
+    assert result["model"]["failure_count"] == 0
+    assert result["metrics"]["kronos"]["zero_drift"]["n_paths"] == 20
+    assert len(result["path_results"]["kronos"]["zero_drift"]) == 20
+    assert len(result["path_results"]["kronos"]["zero_drift"][0]["predicted_close"]) == 16
+    assert "kronos_minus_zero_return" in result["paired_comparisons"]["zero_drift"]
+    assert result["metamorphic"]["scale_point_comparisons"] == 480

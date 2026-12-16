@@ -12,13 +12,13 @@ Kronos is a fast-growing, finance-specific time-series model. A conventional ben
 
 ## Scope
 
-1. Generate deterministic OHLCV paths from independent seeds for driftless geometric random walks, positive and negative drift, volatility shifts, and heavy-tailed shocks.
+1. Generate deterministic OHLCV paths from independent seeds for zero, positive, and negative drift, observed and unseen volatility shifts, and unit-variance Student-t shocks with three degrees of freedom.
 2. Create chronological context and forecast windows per path. Keep all transformations local to each context.
-3. Compare no-change, context-only drift, and optional autoregressive baselines against Kronos-mini or Kronos-small.
-4. Report per-horizon return error, close-level error relative to a no-change forecast, directional accuracy as a secondary metric, and paired path-level bootstrap intervals.
-5. Run metamorphic checks by shifting or scaling OHLC prices while preserving returns. Record forecast changes and distinguish expected representation effects from forecast quality.
-6. Produce machine-readable JSON, a concise HTML report with visual explanations, and a run manifest with versions, seeds, protocol hash, checkpoint identifier, and explicit download state.
-7. Keep core generation, baselines, scoring, report rendering, and tests offline. Loading Kronos weights requires an explicit command and may download public weights. Never require API keys.
+3. Compare no-change and context-only drift baselines against Kronos-mini. Match the paper’s price-forecast settings at temperature 0.6, top-p 0.9, and 10 averaged samples.
+4. Report mean absolute cumulative log-return error across the horizon, close-level absolute percentage error, adjacent-step direction accuracy as a secondary metric, and paired path-level bootstrap intervals. Exclude flat actual steps from direction accuracy and count forecast ties as incorrect.
+5. Run metamorphic checks on five paths per scenario. Multiplicative scaling should preserve relative returns. Additive price translation is a separate stress test and does not preserve returns.
+6. Produce machine-readable JSON with actual and predicted values for each path, a concise HTML report, and run provenance with versions, seeds, protocol hash, implementation hash, checkpoint revisions, source commit, and explicit download state.
+7. Keep core generation, baselines, scoring, report rendering, and tests offline. The explicit model command downloads pinned public Kronos-mini and tokenizer revisions. Never require API keys.
 
 ## Data and leakage controls
 
@@ -27,25 +27,25 @@ Kronos is a fast-growing, finance-specific time-series model. A conventional ben
 - A forecast origin may use only candles at or before that origin.
 - Any fitted transform or baseline uses only its context window.
 - Tests mutate future targets and verify that context features and forecasts stay unchanged.
-- Confidence intervals resample independent paths, not overlapping forecast windows.
+- Confidence intervals resample independent paths, not overlapping forecast windows. Pair model and baseline scores by path before resampling differences.
 
 ## Metrics and interpretation
 
-- Primary: mean absolute cumulative log-return error over each forecast horizon, compared with the zero-return baseline.
-- Secondary: close-level absolute percentage error, directional accuracy, and forecast drift bias.
+- Primary: mean absolute error between actual and predicted cumulative log returns from the forecast origin, averaged over the full horizon.
+- Secondary: close-level absolute percentage error, direction accuracy from adjacent returns, and forecast drift bias.
 - Uncertainty: paired bootstrap interval over path-level metric differences.
-- Metamorphic: maximum and median difference in relative-return forecasts after multiplicative scaling, plus a separate additive-translation sensitivity diagnostic.
+- Metamorphic: relative-return forecast differences after scaling all prices by 3. Additive translation by 75 is a non-invariant stress test. Use five paths per scenario and report all path counts.
 - No single metric is treated as proof of profitability. Report sample counts and every baseline beside model scores.
 
 ## Test plan
 
-- OHLCV schema, positive prices, finite values, increasing timestamps, and candle consistency.
+- OHLCV schema, positive prices, finite values, increasing timestamps, and candle consistency. Document that synthetic opens equal prior closes and that volume is independent of price and volatility.
 - Seed reproducibility and scenario parameter validation.
 - Chronological split and no-lookahead guarantees.
 - Exact no-change and drift-baseline behavior on constructed examples.
 - Metric edge cases, path-level aggregation, bootstrap reproducibility, and interval behavior.
 - Metamorphic transformation correctness.
-- Model adapter output shape, finite-value validation, and explicit checkpoint handling.
+- Model adapter output shape, positive finite-value validation, isolated random seeds, and explicit checkpoint handling.
 - Offline CLI and report generation without importing the model runtime or making network calls.
 - Full deterministic synthetic benchmark smoke run and report artifact inspection.
 
@@ -54,10 +54,10 @@ Kronos is a fast-growing, finance-specific time-series model. A conventional ben
 - Public documentation states limits, licensing, and no investment advice.
 - Reproducible command creates JSON and HTML outputs from a clean environment.
 - Unit and integration tests pass without model downloads.
-- At least one explicitly invoked local checkpoint run is attempted. If the available host cannot load the checkpoint, record the exact blocker and keep model results clearly absent.
+- An explicitly invoked pinned local checkpoint run completes and saves inspectable per-path forecasts. The reference model cards and license terms are documented.
 - No GitHub Actions workflows are added.
 - Model code and weights are not redistributed unless their licenses permit it.
 
-## Open implementation decision
+## Scope limits
 
-Use the official Kronos implementation as the reference adapter. Verify the current repository and model-weight license before download or redistribution. Prefer the smallest public checkpoint that can run on the local host. Keep all dependency and checkpoint downloads opt-in.
+These synthetic processes are controlled diagnostics. Opens equal prior closes. The high-low spread and volume are independent of price moves and each other. Results do not represent market microstructure. Each scenario has 20 paths, and the stability analysis uses five paths per scenario. Report these limits and avoid broad reliability claims.

@@ -1,73 +1,257 @@
 """Deterministic synthetic benchmark with independent paths as sampling units."""
 from __future__ import annotations
+
 from dataclasses import asdict
 import hashlib
 import json
-import random
+import platform
+from pathlib import Path
+import sys
+
 from .data import Scenario, generate_path, transform_prices
-from .metrics import drift_forecast, paired_bootstrap, score_forecast, zero_return
+from .metrics import drift_forecast, path_bootstrap_interval, score_forecast, zero_return
+
+BASE_SEED = 20261216
+BOOTSTRAP_SEED = 99173
+BOOTSTRAP_REPLICATES = 2000
+PATHS_PER_SCENARIO = 20
+METAMORPHIC_PATHS_PER_SCENARIO = 5
+CONTEXT_START = 48
+CONTEXT_END = 144
+HORIZON = 16
 
 SCENARIOS = [
     Scenario("zero_drift", drift=0.0),
     Scenario("positive_drift", drift=0.001),
     Scenario("negative_drift", drift=-0.001),
-    Scenario("volatility_shift", volatility_change_at=90, volatility_after=0.03),
-    Scenario("heavy_tail", heavy_tail=True),
+    Scenario("volatility_shift_observed", volatility_change_at=90, volatility_after=0.03),
+    Scenario("volatility_shift_unseen", volatility_change_at=144, volatility_after=0.03),
+    Scenario("student_t_df3", shock_distribution="student_t_df3"),
 ]
 
 
 def protocol_hash() -> str:
-    protocol = {"scenarios": [asdict(s) for s in SCENARIOS], "length": 160, "context": 96, "horizon": 16, "paths_per_scenario": 20, "seed": 20261216}
+    protocol = {
+        "scenarios": [asdict(s) for s in SCENARIOS],
+        "path_length": 160,
+        "context_start": CONTEXT_START,
+        "context_end": CONTEXT_END,
+        "horizon": HORIZON,
+        "paths_per_scenario": PATHS_PER_SCENARIO,
+        "seed": BASE_SEED,
+        "timestamp_start": "2025-01-01T00:00:00",
+        "forecast_temperature": 0.6,
+        "top_p": 0.9,
+        "sample_count": 10,
+        "metamorphic_paths_per_scenario": METAMORPHIC_PATHS_PER_SCENARIO,
+        "bootstrap_replicates": BOOTSTRAP_REPLICATES,
+        "bootstrap_seed": BOOTSTRAP_SEED,
+        "confidence_level": 0.95,
+    }
     return hashlib.sha256(json.dumps(protocol, sort_keys=True).encode()).hexdigest()
 
 
-def run_benchmark() -> dict:
-    path_scores: dict[str, dict[str, list[float]]] = {}
-    scale_sensitivity: list[float] = []
-    translation_sensitivity: list[float] = []
-    n_paths = 20
-    for s_idx, scenario in enumerate(SCENARIOS):
-        for i in range(n_paths):
-            seed = 20261216 + s_idx * 10000 + i
+def run_benchmark(forecaster=None) -> dict:
+    scores: dict[str, dict[str, dict[int, dict]]] = {}
+    path_results: dict[str, dict[str, list[dict]]] = {}
+    model_failures: list[dict] = []
+    metamorphic_failures: list[dict] = []
+    metamorphic_differences = {"scale": [], "translation": []}
+    n_paths = PATHS_PER_SCENARIO
+
+    def record_score(model: str, scenario: str, path_id: int, record: dict) -> None:
+        scores.setdefault(model, {}).setdefault(scenario, {})[path_id] = record["score"]
+        path_results.setdefault(model, {}).setdefault(scenario, []).append(record)
+
+    for scenario_index, scenario in enumerate(SCENARIOS):
+        for path_id in range(n_paths):
+            seed = BASE_SEED + scenario_index * 10000 + path_id
             candles = generate_path(scenario, seed=seed, length=160)
             closes = [c.close for c in candles]
-            context, actual = closes[48:144], closes[144:160]
+            context = closes[CONTEXT_START:CONTEXT_END]
+            actual = closes[CONTEXT_END:CONTEXT_END + HORIZON]
+            last_close = context[-1]
             forecasts = {
                 "zero_return": zero_return(context, len(actual)),
                 "context_drift": drift_forecast(context, len(actual)),
             }
-            for name, pred in forecasts.items():
-                score = score_forecast(actual, pred, context[-1])
-                path_scores.setdefault(name, {}).setdefault(scenario.name, []).append(score["mean_abs_log_return_error"])
-            shifted = transform_prices(candles, scale=1.0, shift=75.0)
-            scaled = transform_prices(candles, scale=3.0)
-            scaled = transform_prices(candles, scale=3.0)
-            shifted_context = [c.close for c in shifted[48:144]]
-            shifted_pred = drift_forecast(shifted_context, len(actual))
-            original_returns = [p / context[-1] for p in forecasts["context_drift"]]
-            shifted_returns = [p / shifted_context[-1] for p in shifted_pred]
-            scaled_context = [c.close for c in scaled[48:144]]
-            scaled_pred = drift_forecast(scaled_context, len(actual))
-            scaled_returns = [p / scaled_context[-1] for p in scaled_pred]
-            scale_sensitivity.extend(abs(a - b) for a, b in zip(original_returns, scaled_returns))
-            translation_sensitivity.extend(abs(a - b) for a, b in zip(original_returns, shifted_returns))
-    summary = {}
-    for model, scenarios in path_scores.items():
+
+            for name, predicted in forecasts.items():
+                record_score(name, scenario.name, path_id, {
+                    "path_id": path_id,
+                    "seed": seed,
+                    "last_close": last_close,
+                    "actual_close": actual,
+                    "predicted_close": predicted,
+                    "score": score_forecast(actual, predicted, last_close),
+                })
+
+            if forecaster is None:
+                continue
+
+            try:
+                predicted = forecaster(
+                    candles,
+                    context_start=CONTEXT_START,
+                    context_end=CONTEXT_END,
+                    horizon=HORIZON,
+                    seed=seed,
+                )
+                model_score = score_forecast(actual, predicted, last_close)
+            except Exception as exc:
+                model_failures.append({
+                    "scenario": scenario.name,
+                    "path_id": path_id,
+                    "stage": "forecast",
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+                continue
+
+            record_score("kronos", scenario.name, path_id, {
+                "path_id": path_id,
+                "seed": seed,
+                "last_close": last_close,
+                "actual_close": actual,
+                "predicted_close": predicted,
+                "score": model_score,
+            })
+
+            if path_id < METAMORPHIC_PATHS_PER_SCENARIO:
+                transformations = (
+                    ("scale", transform_prices(candles, scale=3.0)),
+                    ("translation", transform_prices(candles, shift=75.0)),
+                )
+                for name, transformed in transformations:
+                    try:
+                        altered = forecaster(
+                            transformed,
+                            context_start=CONTEXT_START,
+                            context_end=CONTEXT_END,
+                            horizon=HORIZON,
+                            seed=seed,
+                        )
+                        if len(altered) != HORIZON:
+                            raise ValueError(f"Expected {HORIZON} forecasts, received {len(altered)}")
+                        base_ratio = [value / last_close for value in predicted]
+                        altered_ratio = [value / transformed[CONTEXT_END - 1].close for value in altered]
+                        metamorphic_differences[name].extend(
+                            abs(a - b) for a, b in zip(base_ratio, altered_ratio)
+                        )
+                    except Exception as exc:
+                        metamorphic_failures.append({
+                            "scenario": scenario.name,
+                            "path_id": path_id,
+                            "stage": name,
+                            "error": f"{type(exc).__name__}: {exc}",
+                        })
+
+    summary: dict[str, dict] = {}
+    for model_index, (model, scenarios) in enumerate(scores.items()):
         summary[model] = {}
-        for scenario, errors in scenarios.items():
-            summary[model][scenario] = {"n_paths": len(errors), "mae_log_return": paired_bootstrap(errors)}
+        for scenario_index, (scenario, path_scores) in enumerate(scenarios.items()):
+            ordered_ids = sorted(path_scores)
+            errors = [path_scores[i]["mean_abs_cumulative_log_return_error"] for i in ordered_ids]
+            summary[model][scenario] = {
+                "n_paths": len(errors),
+                "mean_abs_cumulative_log_return_error": path_bootstrap_interval(
+                    errors,
+                    seed=BOOTSTRAP_SEED + model_index * 1000 + scenario_index,
+                    replicates=BOOTSTRAP_REPLICATES,
+                ),
+            }
+
     paired_differences = {}
-    for scenario in [item.name for item in SCENARIOS]:
-        zero_errors = path_scores["zero_return"][scenario]
-        drift_errors = path_scores["context_drift"][scenario]
-        paired_differences[scenario] = {"drift_minus_zero_mae_log_return": paired_bootstrap([d - z for z, d in zip(zero_errors, drift_errors)])}
+    for scenario_index, scenario in enumerate(SCENARIOS):
+        scenario_scores = scores
+        zero_by_id = scenario_scores["zero_return"][scenario.name]
+        drift_by_id = scenario_scores["context_drift"][scenario.name]
+        contrasts = {
+            "context_drift_minus_zero_return": [
+                drift_by_id[i]["mean_abs_cumulative_log_return_error"]
+                - zero_by_id[i]["mean_abs_cumulative_log_return_error"]
+                for i in sorted(zero_by_id.keys() & drift_by_id.keys())
+            ]
+        }
+        if forecaster is not None and scenario.name in scenario_scores.get("kronos", {}):
+            model_by_id = scenario_scores["kronos"][scenario.name]
+            common_ids = sorted(zero_by_id.keys() & drift_by_id.keys() & model_by_id.keys())
+            contrasts["kronos_minus_zero_return"] = [
+                model_by_id[i]["mean_abs_cumulative_log_return_error"]
+                - zero_by_id[i]["mean_abs_cumulative_log_return_error"]
+                for i in common_ids
+            ]
+            contrasts["kronos_minus_context_drift"] = [
+                model_by_id[i]["mean_abs_cumulative_log_return_error"]
+                - drift_by_id[i]["mean_abs_cumulative_log_return_error"]
+                for i in common_ids
+            ]
+        paired_differences[scenario.name] = {
+            name: path_bootstrap_interval(
+                values,
+                seed=BOOTSTRAP_SEED + scenario_index,
+                replicates=BOOTSTRAP_REPLICATES,
+            )
+            for name, values in contrasts.items()
+        }
+
+    project_root = Path(__file__).resolve().parents[2]
+    implementation_hash = hashlib.sha256()
+    implementation_files = (
+        "src/kronos_lab/benchmark.py",
+        "src/kronos_lab/data.py",
+        "src/kronos_lab/metrics.py",
+        "src/kronos_lab/report.py",
+        "src/kronos_lab/kronos_adapter.py",
+        "src/kronos_lab/cli.py",
+        "pyproject.toml",
+    )
+    for relative_path in implementation_files:
+        source_file = project_root / relative_path
+        implementation_hash.update(relative_path.encode())
+        implementation_hash.update(source_file.read_bytes())
+
+    model_info = None
+    if forecaster is not None:
+        model_info = {
+            "id": forecaster.model_id,
+            "revision": forecaster.model_revision,
+            "tokenizer_id": forecaster.tokenizer_id,
+            "tokenizer_revision": forecaster.tokenizer_revision,
+            "device": forecaster.device,
+            "torch_version": getattr(forecaster, "torch_version", "unknown"),
+            "upstream_source_revision": getattr(forecaster, "source_revision", "unknown"),
+            "sampling": {
+                "temperature": getattr(forecaster, "temperature", None),
+                "top_p": getattr(forecaster, "top_p", None),
+                "sample_count": getattr(forecaster, "sample_count", None),
+            },
+            "forecast_count": sum(len(v) for v in scores.get("kronos", {}).values()),
+            "failure_count": len(model_failures),
+            "failures": model_failures,
+            "metamorphic_failure_count": len(metamorphic_failures),
+            "metamorphic_failures": metamorphic_failures,
+        }
+
+    model_status = "not_run" if forecaster is None else "complete" if not model_failures else "partial"
+    metamorphic_status = "not_run" if forecaster is None else "complete" if not metamorphic_failures else "partial"
     return {
         "title": "Kronos Reliability Lab synthetic controls",
+        "implementation_sha256": implementation_hash.hexdigest(),
+        "implementation_files": list(implementation_files),
+        "environment": {"python": sys.version.split()[0], "platform": platform.platform()},
         "protocol_sha256": protocol_hash(),
-        "seed": 20261216,
-        "model_status": "not_run",
+        "seed": BASE_SEED,
+        "model_status": model_status,
+        "metamorphic_status": metamorphic_status,
+        "model": model_info,
         "note": "Synthetic diagnostic only. No market or profitability claim.",
         "metrics": summary,
         "paired_comparisons": paired_differences,
-        "metamorphic": {"scale_return_ratio_max_abs_diff": max(scale_sensitivity), "scale_return_ratio_median_abs_diff": sorted(scale_sensitivity)[len(scale_sensitivity)//2], "translation_return_ratio_max_abs_diff": max(translation_sensitivity), "translation_return_ratio_median_abs_diff": sorted(translation_sensitivity)[len(translation_sensitivity)//2]},
+        "path_results": path_results,
+        "metamorphic": {
+            "scale_return_ratio_max_abs_diff": None if not metamorphic_differences["scale"] else max(metamorphic_differences["scale"]),
+            "scale_point_comparisons": len(metamorphic_differences["scale"]),
+            "translation_return_ratio_max_abs_diff": None if not metamorphic_differences["translation"] else max(metamorphic_differences["translation"]),
+            "translation_point_comparisons": len(metamorphic_differences["translation"]),
+        },
     }

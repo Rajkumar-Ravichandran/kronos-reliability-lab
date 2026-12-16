@@ -1,5 +1,6 @@
-"""Leakage-safe forecasts and path-level forecast metrics."""
+"""Leakage-safe forecasts and independent-path bootstrap metrics."""
 from __future__ import annotations
+
 import math
 import random
 
@@ -11,36 +12,68 @@ def zero_return(context: list[float], horizon: int) -> list[float]:
 
 def drift_forecast(context: list[float], horizon: int) -> list[float]:
     _validate(context, horizon)
-    mean_return = sum(math.log(b / a) for a, b in zip(context, context[1:])) / max(1, len(context) - 1)
+    mean_return = sum(math.log(b / a) for a, b in zip(context, context[1:])) / (len(context) - 1)
     return [context[-1] * math.exp(mean_return * step) for step in range(1, horizon + 1)]
 
 
 def _validate(context: list[float], horizon: int) -> None:
-    if len(context) < 2 or horizon < 1 or any(not math.isfinite(x) or x <= 0 for x in context):
-        raise ValueError("context needs two positive finite prices and horizon must be positive")
+    if (
+        len(context) < 2
+        or not isinstance(horizon, int)
+        or isinstance(horizon, bool)
+        or horizon < 1
+        or any(not math.isfinite(x) or x <= 0 for x in context)
+    ):
+        raise ValueError("context needs two positive finite prices and horizon must be a positive integer")
 
 
-def score_forecast(actual: list[float], predicted: list[float], last_close: float) -> dict[str, float]:
-    if not actual or len(actual) != len(predicted) or last_close <= 0:
-        raise ValueError("actual and predicted must have equal nonzero lengths")
+def score_forecast(actual: list[float], predicted: list[float], last_close: float) -> dict[str, float | None]:
+    if not actual or len(actual) != len(predicted) or not math.isfinite(last_close) or last_close <= 0:
+        raise ValueError("actual and predicted need equal nonzero lengths and last_close must be positive finite")
     if any(x <= 0 or not math.isfinite(x) for x in actual + predicted):
         raise ValueError("prices must be positive and finite")
-    errors = [abs(math.log(a / last_close) - math.log(p / last_close)) for a, p in zip(actual, predicted)]
-    actual_moves = [math.log(a / last_close) for a in actual]
-    predicted_moves = [math.log(p / last_close) for p in predicted]
-    direction = sum((a >= 0) == (p >= 0) for a, p in zip(actual_moves, predicted_moves)) / len(actual)
+
+    actual_cumulative = [math.log(value / last_close) for value in actual]
+    predicted_cumulative = [math.log(value / last_close) for value in predicted]
+    actual_steps = [math.log(b / a) for a, b in zip([last_close, *actual[:-1]], actual)]
+    predicted_steps = [math.log(b / a) for a, b in zip([last_close, *predicted[:-1]], predicted)]
+    directional_samples = [(a, p) for a, p in zip(actual_steps, predicted_steps) if abs(a) > 1e-12]
+    direction = (
+        sum(abs(p) > 1e-12 and (a > 0) == (p > 0) for a, p in directional_samples)
+        / len(directional_samples)
+        if directional_samples
+        else None
+    )
     return {
-        "mean_abs_log_return_error": sum(errors) / len(errors),
+        "mean_abs_cumulative_log_return_error": sum(
+            abs(a - p) for a, p in zip(actual_cumulative, predicted_cumulative)
+        ) / len(actual),
         "close_level_ape": sum(abs(a - p) / a for a, p in zip(actual, predicted)) / len(actual),
-        "directional_accuracy": direction,
-        "forecast_drift_bias": sum(predicted_moves) / len(predicted_moves),
+        "step_directional_accuracy": direction,
+        "forecast_drift_bias": sum(predicted_cumulative) / len(predicted_cumulative),
     }
 
 
-def paired_bootstrap(values: list[float], *, seed: int = 0, replicates: int = 2000) -> dict[str, float]:
-    if not values or replicates < 100 or any(not math.isfinite(x) for x in values):
-        raise ValueError("values must be finite and non-empty, with at least 100 replicates")
+def path_bootstrap_interval(
+    path_level_values: list[float], *, seed: int, replicates: int
+) -> dict[str, float]:
+    """Bootstrap path-level scores or paired differences by resampling paths with replacement."""
+    if (
+        not path_level_values
+        or not isinstance(replicates, int)
+        or isinstance(replicates, bool)
+        or replicates < 100
+        or any(not math.isfinite(x) for x in path_level_values)
+    ):
+        raise ValueError("values must be finite and non-empty, with at least 100 integer replicates")
     rng = random.Random(seed)
-    n = len(values)
-    means = sorted(sum(rng.choice(values) for _ in range(n)) / n for _ in range(replicates))
-    return {"mean": sum(values) / n, "low_95": means[int(0.025 * replicates)], "high_95": means[min(replicates - 1, int(0.975 * replicates))]}
+    n = len(path_level_values)
+    means = sorted(
+        sum(path_level_values[rng.randrange(n)] for _ in range(n)) / n
+        for _ in range(replicates)
+    )
+    return {
+        "mean": sum(path_level_values) / n,
+        "low_95": means[int(0.025 * replicates)],
+        "high_95": means[min(replicates - 1, int(0.975 * replicates))],
+    }

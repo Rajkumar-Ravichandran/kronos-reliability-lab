@@ -28,3 +28,28 @@ def test_transform_rejects_nonpositive_prices():
     path = generate_path(Scenario("x"), seed=9, length=4)
     with pytest.raises(ValueError):
         transform_prices(path, shift=-1000)
+
+
+def test_nonfinite_scenario_parameters_fail_before_generation():
+    with pytest.raises(ValueError):
+        generate_path(Scenario("bad", volatility=float("nan")), seed=1, length=4)
+    with pytest.raises(ValueError):
+        generate_path(Scenario("bad", volatility_after=float("inf"), volatility_change_at=2), seed=1, length=4)
+    with pytest.raises(ValueError):
+        generate_path(Scenario("bad"), seed=1, length=3.5)
+
+
+def test_student_t_process_is_repeatable_and_distinct():
+    scenario = Scenario("student_t_df3", shock_distribution="student_t_df3")
+    first = generate_path(scenario, seed=22, length=100)
+    assert first == generate_path(scenario, seed=22, length=100)
+    assert len({c.close for c in first}) == 100
+
+
+def test_volatility_change_can_begin_at_forecast_origin():
+    path = generate_path(
+        Scenario("unseen", volatility_change_at=10, volatility_after=0.03),
+        seed=5,
+        length=20,
+    )
+    assert len(path) == 20

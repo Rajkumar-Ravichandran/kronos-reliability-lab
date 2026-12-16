@@ -5,3 +5,5 @@ __pycache__/
 models/
 .DS_Store
 artifacts/local-run/
+
+*.egg-info/
