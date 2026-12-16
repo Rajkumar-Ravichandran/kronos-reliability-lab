@@ -111,7 +111,6 @@ def load_kronos(
     predictor = KronosPredictor(model, tokenizer, device=device, max_context=2048)
     forecaster = KronosForecaster(predictor, model_id=model_id, model_revision=model_revision, tokenizer_id=tokenizer_id, tokenizer_revision=tokenizer_revision, device=device)
     forecaster.torch_version = torch.__version__
-    forecaster.torch_version = torch.__version__
     try:
         forecaster.source_revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
     except (OSError, subprocess.CalledProcessError):
