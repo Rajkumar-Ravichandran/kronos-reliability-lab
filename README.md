@@ -12,7 +12,7 @@ Run the dependency-free baseline evaluation with Python 3.12 or later.
 
 ```bash
 kronos-lab run-historical \\
-  --data-dir /path/to/daily_ohlcv \\
+  --data-dir /path/to/daily_ohlcv \
   --out artifacts/historical-run
 ```
 
@@ -24,9 +24,9 @@ To run the pinned Kronos-mini checkpoint, install the optional model dependencie
 python -m pip install -e '.[kronos,test]'
 git clone git@github.com:shiyu-coder/Kronos.git /path/to/Kronos
 kronos-lab run-kronos-historical \\
-  --data-dir /path/to/daily_ohlcv \\
-  --upstream-dir /path/to/Kronos \\
-  --device auto \\
+  --data-dir /path/to/daily_ohlcv \
+  --upstream-dir /path/to/Kronos \
+  --device auto \
   --out artifacts/historical-run-kronos
 ```
 
