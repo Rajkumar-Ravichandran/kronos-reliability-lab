@@ -35,6 +35,18 @@ On a fixed public sample of U.S. equity daily candles, how does a pinned Kronos-
 - Quarterly origins provide a small number of time clusters. Show per-asset and per-quarter results. Do not treat every asset-quarter pair as independent.
 - Keep the existing synthetic benchmark unchanged. It tests controlled processes and has different limits.
 
+## Separate daily volatility-proxy task
+
+- Keep the quarterly multi-session price forecast protocol and its result hash unchanged.
+- At each first shared session of a calendar quarter, forecast the absolute simple close-to-close return for the next shared session.
+- Compare a trailing 22-session mean, persistence, an OLS HAR absolute-return model, and the first close-derived Kronos estimate when available.
+- Build HAR features from the absolute-return value at the previous session, the previous five-session mean, and the previous 22-session mean. Fit on up to 252 earlier target observations only. Do not use the next-session close in features or model fitting.
+- Report MAE, RMSE, and QLIKE on squared absolute-return proxies. Apply a fixed 1e-12 floor to the realized and forecast variance inputs to QLIKE.
+- Give each quarter equal weight in the overall aggregate. Report model coverage and HAR fallback counts.
+- Hash this task protocol separately. Include the implementation in the implementation hash.
+- Call this a daily volatility proxy. The input data has daily closes, not intraday observations needed for realized volatility.
+- Do not claim to reproduce published results on thousands of stocks, or to estimate calibrated risk distributions from Kronos's averaged sampled paths.
+
 ## Local reference run
 
 - Baseline-only run: 20 tickers, 4,285 shared sessions, 660 asset-quarter cases, and 33 quarter clusters from 2017 Q1 through 2025 Q1.

@@ -47,6 +47,7 @@ def protocol_hash() -> str:
         "bootstrap_replicates": BOOTSTRAP_REPLICATES,
         "bootstrap_seed": BOOTSTRAP_SEED,
         "confidence_level": 0.95,
+        "secondary_metric": "absolute error in horizon realized variance from close-to-close log returns",
     }
     return hashlib.sha256(json.dumps(protocol, sort_keys=True).encode()).hexdigest()
 
@@ -151,6 +152,9 @@ def run_benchmark(forecaster=None) -> dict:
         for scenario_index, (scenario, path_scores) in enumerate(scenarios.items()):
             ordered_ids = sorted(path_scores)
             errors = [path_scores[i]["mean_abs_cumulative_log_return_error"] for i in ordered_ids]
+            realized_variance_errors = [
+                path_scores[i]["realized_variance_absolute_error"] for i in ordered_ids
+            ]
             summary[model][scenario] = {
                 "n_paths": len(errors),
                 "mean_abs_cumulative_log_return_error": path_bootstrap_interval(
@@ -158,9 +162,15 @@ def run_benchmark(forecaster=None) -> dict:
                     seed=BOOTSTRAP_SEED + model_index * 1000 + scenario_index,
                     replicates=BOOTSTRAP_REPLICATES,
                 ),
+                "realized_variance_absolute_error": path_bootstrap_interval(
+                    realized_variance_errors,
+                    seed=BOOTSTRAP_SEED + model_index * 1000 + scenario_index + 100,
+                    replicates=BOOTSTRAP_REPLICATES,
+                ),
             }
 
     paired_differences = {}
+    paired_realized_variance_differences = {}
     for scenario_index, scenario in enumerate(SCENARIOS):
         scenario_scores = scores
         zero_by_id = scenario_scores["zero_return"][scenario.name]
@@ -192,6 +202,47 @@ def run_benchmark(forecaster=None) -> dict:
                 replicates=BOOTSTRAP_REPLICATES,
             )
             for name, values in contrasts.items()
+        }
+        # Score dictionaries are keyed by path ID. Pair only paths shared by
+        # each forecast before bootstrapping the secondary metric.
+        zero_variance_scores = {
+            path_id: record["realized_variance_absolute_error"]
+            for path_id, record in scores["zero_return"][scenario.name].items()
+        }
+        drift_variance_scores = {
+            path_id: record["realized_variance_absolute_error"]
+            for path_id, record in scores["context_drift"][scenario.name].items()
+        }
+        common_variance_ids = sorted(zero_variance_scores.keys() & drift_variance_scores.keys())
+        variance_contrasts = {
+            "context_drift_minus_zero_return": [
+                drift_variance_scores[path_id] - zero_variance_scores[path_id]
+                for path_id in common_variance_ids
+            ]
+        }
+        model_variance_scores = {
+            path_id: record["realized_variance_absolute_error"]
+            for path_id, record in scores.get("kronos", {}).get(scenario.name, {}).items()
+        }
+        common_variance_ids = sorted(
+            set(common_variance_ids) & model_variance_scores.keys()
+        )
+        if common_variance_ids:
+            variance_contrasts["kronos_minus_zero_return"] = [
+                model_variance_scores[path_id] - zero_variance_scores[path_id]
+                for path_id in common_variance_ids
+            ]
+            variance_contrasts["kronos_minus_context_drift"] = [
+                model_variance_scores[path_id] - drift_variance_scores[path_id]
+                for path_id in common_variance_ids
+            ]
+        paired_realized_variance_differences[scenario.name] = {
+            name: path_bootstrap_interval(
+                values,
+                seed=BOOTSTRAP_SEED + scenario_index + 500,
+                replicates=BOOTSTRAP_REPLICATES,
+            )
+            for name, values in variance_contrasts.items()
         }
 
     project_root = Path(__file__).resolve().parents[2]
@@ -247,6 +298,7 @@ def run_benchmark(forecaster=None) -> dict:
         "note": "Synthetic diagnostic only. No market or profitability claim.",
         "metrics": summary,
         "paired_comparisons": paired_differences,
+        "paired_realized_variance_comparisons": paired_realized_variance_differences,
         "path_results": path_results,
         "metamorphic": {
             "scale_return_ratio_max_abs_diff": None if not metamorphic_differences["scale"] else max(metamorphic_differences["scale"]),
