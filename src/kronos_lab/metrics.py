@@ -1,9 +1,9 @@
 """Leakage-safe forecasts and independent-path bootstrap metrics."""
 from __future__ import annotations
 
-import itertools
 import math
 import random
+import sys
 
 
 def zero_return(context: list[float], horizon: int) -> list[float]:
@@ -13,8 +13,17 @@ def zero_return(context: list[float], horizon: int) -> list[float]:
 
 def drift_forecast(context: list[float], horizon: int) -> list[float]:
     _validate(context, horizon)
-    mean_return = sum(math.log(b / a) for a, b in itertools.pairwise(context)) / (len(context) - 1)
-    return [context[-1] * math.exp(mean_return * step) for step in range(1, horizon + 1)]
+    log_prices = [math.log(price) for price in context]
+    mean_return = (log_prices[-1] - log_prices[0]) / (len(context) - 1)
+    minimum_log = math.log(math.ulp(0.0))
+    maximum_log = math.log(sys.float_info.max)
+    forecasts = []
+    for step in range(1, horizon + 1):
+        log_forecast = log_prices[-1] + mean_return * step
+        if not minimum_log <= log_forecast <= maximum_log:
+            raise ValueError("drift forecast is outside the finite positive float range")
+        forecasts.append(math.exp(log_forecast))
+    return forecasts
 
 
 def _validate(context: list[float], horizon: int) -> None:
@@ -34,10 +43,15 @@ def score_forecast(actual: list[float], predicted: list[float], last_close: floa
     if any(x <= 0 or not math.isfinite(x) for x in actual + predicted):
         raise ValueError("prices must be positive and finite")
 
-    actual_cumulative = [math.log(value / last_close) for value in actual]
-    predicted_cumulative = [math.log(value / last_close) for value in predicted]
-    actual_steps = [math.log(b / a) for a, b in zip([last_close, *actual[:-1]], actual)]
-    predicted_steps = [math.log(b / a) for a, b in zip([last_close, *predicted[:-1]], predicted)]
+    log_last_close = math.log(last_close)
+    actual_cumulative = [math.log(value) - log_last_close for value in actual]
+    predicted_cumulative = [math.log(value) - log_last_close for value in predicted]
+    actual_steps = [
+        math.log(b) - math.log(a) for a, b in zip([last_close, *actual[:-1]], actual)
+    ]
+    predicted_steps = [
+        math.log(b) - math.log(a) for a, b in zip([last_close, *predicted[:-1]], predicted)
+    ]
     actual_realized_variance = sum(value * value for value in actual_steps)
     predicted_realized_variance = sum(value * value for value in predicted_steps)
     directional_samples = [(a, p) for a, p in zip(actual_steps, predicted_steps) if abs(a) > 1e-12]
@@ -47,17 +61,27 @@ def score_forecast(actual: list[float], predicted: list[float], last_close: floa
         if directional_samples
         else None
     )
-    return {
+    close_level_apes = []
+    max_log_ratio = math.log(sys.float_info.max)
+    for observed, forecast in zip(actual, predicted):
+        log_ratio = math.log(forecast) - math.log(observed)
+        if log_ratio > max_log_ratio:
+            raise ValueError("close-level APE exceeds the finite numeric range")
+        close_level_apes.append(abs(math.expm1(log_ratio)))
+    result = {
         "mean_abs_cumulative_log_return_error": sum(
             abs(a - p) for a, p in zip(actual_cumulative, predicted_cumulative)
         ) / len(actual),
-        "close_level_ape": sum(abs(a - p) / a for a, p in zip(actual, predicted)) / len(actual),
+        "close_level_ape": sum(value / len(close_level_apes) for value in close_level_apes),
         "step_directional_accuracy": direction,
         "forecast_drift_bias": sum(predicted_cumulative) / len(predicted_cumulative),
         "realized_variance_absolute_error": abs(
             actual_realized_variance - predicted_realized_variance
         ),
     }
+    if not all(math.isfinite(value) for value in result.values() if value is not None):
+        raise ValueError("forecast metrics exceed the finite numeric range")
+    return result
 
 
 def path_bootstrap_interval(

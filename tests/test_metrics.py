@@ -51,3 +51,27 @@ def test_step_direction_metric_excludes_flat_actual_steps_and_penalizes_ties():
 def test_step_direction_metric_is_none_when_all_actual_steps_are_flat():
     score = score_forecast([10, 10], [10, 10], 10)
     assert score["step_directional_accuracy"] is None
+
+
+def test_extreme_finite_prices_do_not_overflow_log_return_metrics():
+    score = score_forecast([1e308], [1e308], 1e-308)
+
+    assert score["mean_abs_cumulative_log_return_error"] == pytest.approx(0.0)
+    assert score["close_level_ape"] == pytest.approx(0.0)
+    assert score["forecast_drift_bias"] == pytest.approx(2 * math.log(1e308))
+    assert score["realized_variance_absolute_error"] == pytest.approx(0.0)
+    assert all(math.isfinite(value) for value in score.values() if value is not None)
+
+
+def test_unrepresentable_close_level_error_raises_instead_of_returning_infinity():
+    with pytest.raises(ValueError, match="close-level APE exceeds"):
+        score_forecast([1e-308], [1e308], 1.0)
+
+
+def test_drift_forecast_raises_when_extrapolation_exceeds_float_range():
+    with pytest.raises(ValueError, match="outside the finite positive float range"):
+        drift_forecast([1e-308, 1e308], 2)
+
+
+def test_drift_forecast_handles_extreme_reversals_without_ratio_overflow():
+    assert drift_forecast([1e308, 1e-308, 1e308], 1) == pytest.approx([1e308])
