@@ -29,10 +29,19 @@ SCENARIOS = [
     Scenario("student_t_df3", shock_distribution="student_t_df3"),
 ]
 
+# Group the frozen scenarios into interpretable stress families. These groups
+# reuse the same independent paths and are descriptive, not new market regimes.
+SCENARIO_FAMILIES = {
+    "drift": ("zero_drift", "positive_drift", "negative_drift"),
+    "volatility_shift": ("volatility_shift_observed", "volatility_shift_unseen"),
+    "heavy_tails": ("student_t_df3",),
+}
+
 
 def protocol_hash() -> str:
     protocol = {
         "scenarios": [asdict(s) for s in SCENARIOS],
+        "scenario_families": SCENARIO_FAMILIES,
         "path_length": 160,
         "context_start": CONTEXT_START,
         "context_end": CONTEXT_END,
@@ -245,6 +254,50 @@ def run_benchmark(forecaster=None) -> dict:
             for name, values in variance_contrasts.items()
         }
 
+    # Pool path-level paired differences within predeclared scenario families.
+    # Paths remain the resampling unit. Scenario family membership is fixed in
+    # the protocol and each path has a distinct deterministic seed.
+    family_comparisons: dict[str, dict] = {}
+    for family_index, (family, scenario_names) in enumerate(SCENARIO_FAMILIES.items()):
+        comparisons: dict[str, list[float]] = {}
+        for scenario_name in scenario_names:
+            zero_by_id = scores["zero_return"].get(scenario_name, {})
+            drift_by_id = scores["context_drift"].get(scenario_name, {})
+            common_ids = sorted(zero_by_id.keys() & drift_by_id.keys())
+            comparisons.setdefault("context_drift_minus_zero_return", []).extend(
+                drift_by_id[path_id]["mean_abs_cumulative_log_return_error"]
+                - zero_by_id[path_id]["mean_abs_cumulative_log_return_error"]
+                for path_id in common_ids
+            )
+            model_by_id = scores.get("kronos", {}).get(scenario_name, {})
+            model_ids = sorted(set(common_ids) & model_by_id.keys())
+            if model_ids:
+                comparisons.setdefault("kronos_minus_zero_return", []).extend(
+                    model_by_id[path_id]["mean_abs_cumulative_log_return_error"]
+                    - zero_by_id[path_id]["mean_abs_cumulative_log_return_error"]
+                    for path_id in model_ids
+                )
+                comparisons.setdefault("kronos_minus_context_drift", []).extend(
+                    model_by_id[path_id]["mean_abs_cumulative_log_return_error"]
+                    - drift_by_id[path_id]["mean_abs_cumulative_log_return_error"]
+                    for path_id in model_ids
+                )
+        family_comparisons[family] = {
+            "scenario_names": list(scenario_names),
+            "comparisons": {
+                name: {
+                    "n_paths": len(values),
+                    **path_bootstrap_interval(
+                        values,
+                        seed=BOOTSTRAP_SEED + 2000 + family_index * 20 + comparison_index,
+                        replicates=BOOTSTRAP_REPLICATES,
+                    ),
+                }
+                for comparison_index, (name, values) in enumerate(comparisons.items())
+                if values
+            },
+        }
+
     project_root = Path(__file__).resolve().parents[2]
     implementation_hash = hashlib.sha256()
     implementation_files = (
@@ -283,8 +336,12 @@ def run_benchmark(forecaster=None) -> dict:
             "metamorphic_failures": metamorphic_failures,
         }
 
-    model_status = "not_run" if forecaster is None else "complete" if not model_failures else "partial"
-    metamorphic_status = "not_run" if forecaster is None else "complete" if not metamorphic_failures else "partial"
+    model_status = (
+        "not_run" if forecaster is None else "complete" if not model_failures else "partial"
+    )
+    metamorphic_status = (
+        "not_run" if forecaster is None else "complete" if not metamorphic_failures else "partial"
+    )
     return {
         "title": "Kronos Reliability Lab synthetic controls",
         "implementation_sha256": implementation_hash.hexdigest(),
@@ -299,11 +356,16 @@ def run_benchmark(forecaster=None) -> dict:
         "metrics": summary,
         "paired_comparisons": paired_differences,
         "paired_realized_variance_comparisons": paired_realized_variance_differences,
+        "scenario_family_comparisons": family_comparisons,
         "path_results": path_results,
         "metamorphic": {
-            "scale_return_ratio_max_abs_diff": None if not metamorphic_differences["scale"] else max(metamorphic_differences["scale"]),
+            "scale_return_ratio_max_abs_diff": None
+            if not metamorphic_differences["scale"]
+            else max(metamorphic_differences["scale"]),
             "scale_point_comparisons": len(metamorphic_differences["scale"]),
-            "translation_return_ratio_max_abs_diff": None if not metamorphic_differences["translation"] else max(metamorphic_differences["translation"]),
+            "translation_return_ratio_max_abs_diff": None
+            if not metamorphic_differences["translation"]
+            else max(metamorphic_differences["translation"]),
             "translation_point_comparisons": len(metamorphic_differences["translation"]),
         },
     }

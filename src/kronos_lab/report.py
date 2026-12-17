@@ -1,4 +1,5 @@
 """Self-contained HTML report with clear metric definitions and an SVG chart."""
+
 from html import escape
 
 
@@ -54,6 +55,16 @@ def render_report(result: dict) -> str:
             f"<li><strong>{escape(scenario)}</strong> {' · '.join(values)}</li>"
         )
 
+    family_rows = []
+    for family, data in result["scenario_family_comparisons"].items():
+        for name, interval in data["comparisons"].items():
+            family_rows.append(
+                f"<tr><td>{escape(family)}</td><td>{escape(name)}</td>"
+                f"<td>{interval['mean']:.6f}</td>"
+                f"<td>{interval['low_95']:.6f}–{interval['high_95']:.6f}</td>"
+                f"<td>{interval['n_paths']}</td></tr>"
+            )
+
     model = result["model"]
     model_line = "No model checkpoint was loaded."
     if model:
@@ -88,6 +99,8 @@ svg{{width:100%;height:auto;background:#f8faf9;border-radius:12px}}small{{color:
 <h2>Path-level results</h2>
 <table><thead><tr><th>Forecast</th><th>Scenario</th><th>Mean error</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 <h2>Paired forecast differences</h2><p>Each value is the first forecast minus the second forecast. Negative values favor the first forecast. The bootstrap resamples matched paths.</p><ul>{''.join(pair_rows)}</ul>
+<h2>Grouped stress-family differences</h2><p>These descriptive groups combine the frozen scenarios listed in the run protocol. Each difference is the first forecast minus the second. Negative values favor the first forecast. Intervals resample independent paths, not individual forecast steps. Grouped results can hide differences between scenarios, so use them with the scenario-level table above.</p>
+<table><thead><tr><th>Scenario family</th><th>Paired comparison</th><th>Mean difference</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(family_rows)}</tbody></table>
 <h2>Secondary realized-variance diagnostic</h2><p>For each path, realized variance is the sum of squared close-to-close log returns over the horizon, following the paper's price-path approach. This score compares one forecast path with one realized path. It does not measure calibration of a forecast distribution. Lower absolute error is better.</p>
 <table><thead><tr><th>Forecast</th><th>Scenario</th><th>Mean absolute variance error</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(variance_rows)}</tbody></table>
 <h3>Paired realized-variance differences</h3><p>Each value is the first forecast minus the second. Negative values favor the first forecast.</p><ul>{''.join(variance_pair_rows)}</ul>
