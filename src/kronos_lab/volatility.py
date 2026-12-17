@@ -131,11 +131,17 @@ def evaluate_volatility(
     """Score lagged baselines and first-step Kronos forecasts at shared quarterly origins."""
     if training_window < 5:
         raise ValueError("training_window must be at least five sessions")
-    model_by_key = {
-        (case.get("ticker"), case.get("origin_date")): case
-        for case in model_cases
-        if case.get("status") == "complete"
-    }
+    model_by_key = {}
+    for case in model_cases:
+        if case.get("status") != "complete":
+            continue
+        key = (case.get("ticker"), case.get("origin_date"))
+        if key in model_by_key:
+            raise ValueError(
+                "duplicate completed model forecast for ticker and origin date: "
+                f"{key[0]} {key[1]}"
+            )
+        model_by_key[key] = case
     model_failures_by_key = {
         (case.get("ticker"), case.get("quarter"))
         for case in model_cases
