@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+import pytest
+
 from kronos_lab.data import Candle
 from kronos_lab.real_data import DailySeries
 from kronos_lab.volatility import (
@@ -73,3 +75,23 @@ def test_quarterly_volatility_cases_are_lagged_and_include_kronos_first_step():
     assert result["primary_metric"] == "mae_absolute_return"
     assert result["kronos_forecast_success_count"] == 1
     assert case["kronos_forecast_status"] == "complete"
+
+
+def test_duplicate_completed_model_forecasts_for_origin_are_rejected():
+    series = make_series()
+    origin = date(2020, 4, 1)
+    origin_index = series.dates.index(origin)
+    model_case = {
+        "ticker": "AAA",
+        "origin_date": origin.isoformat(),
+        "status": "complete",
+        "predicted_close": [series.candles[origin_index].close * 1.01],
+    }
+
+    with pytest.raises(ValueError, match="duplicate completed model forecast"):
+        evaluate_volatility(
+            {"AAA": series},
+            [model_case, {**model_case, "predicted_close": [model_case["predicted_close"][0] * 2]}],
+            start=origin,
+            end=origin,
+        )
