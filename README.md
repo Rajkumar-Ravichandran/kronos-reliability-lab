@@ -8,7 +8,7 @@ This is a model reliability study. It does not provide investment advice or clai
 
 The project also supports a separate quarterly walk-forward evaluation on the fixed daily equity panel deposited at [Zenodo, DOI 10.5281/zenodo.20192822](https://doi.org/10.5281/zenodo.20192822). Download the dataset from its record and extract the per-ticker CSV files to a local folder. The loader reads local files only. It does not download data. It rejects invalid candles and dates, removes VIX from the default equity panel, and intersects dates across selected tickers without filling missing sessions. The source CSVs and generated per-case results are private local files and are excluded from Git.
 
-Run the dependency-free baseline evaluation with Python 3.12 or later.
+Run the dependency-free baseline evaluation with Python 3.13 or later.
 
 ```bash
 kronos-lab run-historical \
@@ -38,7 +38,7 @@ The volatility-proxy evaluation uses first-session quarterly origins and one-ste
 
 ## Run the offline baseline benchmark
 
-Python 3.12 or later is required.
+Python 3.13 or later is required.
 
 ```bash
 python -m venv .venv
