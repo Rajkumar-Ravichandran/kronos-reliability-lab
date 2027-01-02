@@ -77,6 +77,30 @@ def test_quarterly_volatility_cases_are_lagged_and_include_kronos_first_step():
     assert case["kronos_forecast_status"] == "complete"
 
 
+def test_custom_har_training_window_updates_the_single_protocol_field():
+    series = make_series()
+    origin = date(2020, 4, 1)
+    short = evaluate_volatility({"AAA": series}, [], start=origin, end=origin, training_window=25)
+    long = evaluate_volatility({"AAA": series}, [], start=origin, end=origin, training_window=35)
+
+    assert short["protocol"]["har_training_window_sessions"] == 25
+    assert long["protocol"]["har_training_window_sessions"] == 35
+    assert "training_window_sessions" not in short["protocol"]
+    assert short["protocol_sha256"] != long["protocol_sha256"]
+
+
+@pytest.mark.parametrize("training_window", [True, 4, 5.5, "10"])
+def test_training_window_rejects_non_integer_or_too_small_values(training_window):
+    with pytest.raises(ValueError, match="training_window must be at least five sessions"):
+        evaluate_volatility(
+            {"AAA": make_series()},
+            [],
+            start=date(2020, 4, 1),
+            end=date(2020, 4, 1),
+            training_window=training_window,
+        )
+
+
 def test_duplicate_completed_model_forecasts_for_origin_are_rejected():
     series = make_series()
     origin = date(2020, 4, 1)
