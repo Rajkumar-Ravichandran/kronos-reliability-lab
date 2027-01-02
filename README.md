@@ -70,10 +70,12 @@ The default model and tokenizer use pinned revisions. The run uses 96 hourly can
 
 Chronos-3 Tiny is an optional, Apache-2.0 time-series model with a 49.5 MB checkpoint. This
 command evaluates its median forecast on the same 120 frozen synthetic paths and 30 price
-transformation checks used by the Kronos run. It records the exact checkpoint revision and package
-version, compares paired path errors with both simple forecasts, and writes the same JSON and HTML
-artifacts. It does not use Chronos-3's optional text steering or make claims about real-market
-performance.
+transformation checks used by the Kronos run. It also scores the q0.1, q0.5, and q0.9 forecasts
+with path-level pinball loss, nominal 80% interval coverage and width, and quantile-crossing counts.
+The report includes deterministic bootstrap intervals across independent paths. It records the exact
+checkpoint revision and package version, compares paired median errors with both simple forecasts,
+and writes the same JSON and HTML artifacts. The current run does not use Chronos-3's optional text
+steering or make claims about real-market performance.
 
 ```bash
 python -m pip install -e '.[chronos3,test]'
@@ -83,6 +85,14 @@ kronos-lab run-chronos3 --device cpu --out artifacts/chronos3-tiny-run
 The optional dependency is pinned to Chronos Forecasting 3.0.0. The command downloads the public
 49.5 MB model checkpoint on first use. It does not need an API key. Use `--device cuda:0` when CUDA
 is available. CPU is the default when `--device auto` is used.
+
+The checked CPU reference artifact is available at
+[`artifacts/chronos3-tiny-quantile-reference/report.html`](artifacts/chronos3-tiny-quantile-reference/report.html)
+and
+[`artifacts/chronos3-tiny-quantile-reference/results.json`](artifacts/chronos3-tiny-quantile-reference/results.json).
+In this run, the q0.1–q0.9 interval covered 44.1% of the `volatility_shift_unseen` forecast points,
+against the 80% nominal target. Each scenario has 20 independent paths. This shows a limit on this
+synthetic stress case. It is not a real-market calibration estimate.
 
 ## What the benchmark tests
 
@@ -97,7 +107,7 @@ is available. CPU is the default when `--device auto` is used.
 
 The protocol hash identifies the scenarios, sample counts, horizons, sampling settings, bootstrap seed, and bootstrap count. Each result records checkpoint revisions, upstream source commit, environment, and hashes of the implementation files. The model check uses five paths per scenario. The 20 paths in each scenario and five paths in each transformation check are small diagnostic samples. They do not support broad claims about model reliability.
 
-The realized-variance score is a secondary path-level diagnostic. It does not test whether Kronos's stochastic forecast distribution is calibrated. The adapter averages forecast samples before scoring, so this metric compares the variance of one averaged forecast path with the realized path. Treat it as a limited diagnostic, not as a volatility-risk estimate.
+The realized-variance score is a secondary path-level diagnostic. It does not test whether Kronos's stochastic forecast distribution is calibrated. The Kronos adapter averages forecast samples before scoring. Chronos-3 quantile metrics are separate and use its q0.1, q0.5, and q0.9 output. Neither measure is a volatility-risk estimate.
 
 ## Research context
 
@@ -132,6 +142,6 @@ The model scale check found a maximum relative-forecast difference of 0.000843 a
 
 Synthetic tests diagnose model behavior under known processes. They do not establish real-market accuracy or profitability. The bootstrap resamples independent generated paths. It does not address dependence in historical market observations. Each synthetic candle opens at the previous close. Its high-low spread and volume are generated independently. These stylized processes do not capture market microstructure, gaps, or realistic links between volume and volatility. One stochastic model sample setting does not cover every reasonable inference configuration.
 
-The adapter explicitly puts the loaded model and tokenizer in evaluation mode before it creates the predictor. This avoids reliance on version-specific defaults reported in [upstream issue #415](https://github.com/shiyu-coder/Kronos/issues/415). The benchmark does not patch upstream model internals. In particular, [upstream issue #423](https://github.com/shiyu-coder/Kronos/issues/423) reports a rotary-position difference in single-query inference. Treat results as an audit of the pinned implementation, including its known behavior, until upstream resolves or disproves that report. The adapter also receives the mean of sampled paths from the public predictor API; it does not score the individual paths as a predictive distribution.
+The adapter explicitly puts the loaded model and tokenizer in evaluation mode before it creates the predictor. This avoids reliance on version-specific defaults reported in [upstream issue #415](https://github.com/shiyu-coder/Kronos/issues/415). The benchmark does not patch upstream model internals. In particular, [upstream issue #423](https://github.com/shiyu-coder/Kronos/issues/423) reports a rotary-position difference in single-query inference. Treat results as an audit of the pinned implementation, including its known behavior, until upstream resolves or disproves that report. The Kronos adapter also receives the mean of sampled paths from the public predictor API; it does not score individual Kronos samples as a predictive distribution.
 
 See [PLAN.md](PLAN.md) for the frozen protocol and release criteria.

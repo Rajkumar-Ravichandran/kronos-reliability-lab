@@ -9,7 +9,13 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .data import Scenario, generate_path, transform_prices
-from .metrics import drift_forecast, path_bootstrap_interval, score_forecast, zero_return
+from .metrics import (
+    drift_forecast,
+    path_bootstrap_interval,
+    score_forecast,
+    score_quantile_forecast,
+    zero_return,
+)
 
 BASE_SEED = 20261216
 BOOTSTRAP_SEED = 99173
@@ -57,6 +63,14 @@ def protocol_hash() -> str:
         "bootstrap_seed": BOOTSTRAP_SEED,
         "confidence_level": 0.95,
         "secondary_metric": "absolute error in horizon realized variance from close-to-close log returns",
+        "probabilistic_metrics": {
+            "levels": [0.1, 0.5, 0.9],
+            "score_scale": "cumulative log return from the forecast origin",
+            "pinball_loss": "mean per-step quantile loss, summarized per independent path",
+            "interval_coverage": "observed values between q0.1 and q0.9, nominal coverage 0.8",
+            "interval_width": "mean q0.9 minus q0.1 cumulative log-return range",
+            "bootstrap_unit": "independent path",
+        },
     }
     return hashlib.sha256(json.dumps(protocol, sort_keys=True).encode()).hexdigest()
 
@@ -65,6 +79,7 @@ def run_benchmark(forecaster=None) -> dict:
     model_key = getattr(forecaster, "model_key", "kronos") if forecaster is not None else "kronos"
     scores: dict[str, dict[str, dict[int, dict]]] = {}
     path_results: dict[str, dict[str, list[dict]]] = {}
+    distribution_scores: dict[str, dict[int, dict]] = {}
     model_failures: list[dict] = []
     metamorphic_failures: list[dict] = []
     metamorphic_differences = {"scale": [], "translation": []}
@@ -101,13 +116,23 @@ def run_benchmark(forecaster=None) -> dict:
                 continue
 
             try:
-                predicted = forecaster(
-                    candles,
-                    context_start=CONTEXT_START,
-                    context_end=CONTEXT_END,
-                    horizon=HORIZON,
-                    seed=seed,
-                )
+                forecast_args = {
+                    "context_start": CONTEXT_START,
+                    "context_end": CONTEXT_END,
+                    "horizon": HORIZON,
+                    "seed": seed,
+                }
+                distribution = None
+                probabilistic_score = None
+                distribution_method = getattr(forecaster, "predict_distribution", None)
+                if callable(distribution_method):
+                    distribution = distribution_method(candles, **forecast_args)
+                    predicted = distribution["0.5"]
+                    probabilistic_score = score_quantile_forecast(
+                        actual, distribution, last_close
+                    )
+                else:
+                    predicted = forecaster(candles, **forecast_args)
                 model_score = score_forecast(actual, predicted, last_close)
             except Exception as exc:  # noqa: BLE001 - record one failed forecast and continue
                 model_failures.append({
@@ -118,14 +143,19 @@ def run_benchmark(forecaster=None) -> dict:
                 })
                 continue
 
-            record_score(model_key, scenario.name, path_id, {
+            path_record = {
                 "path_id": path_id,
                 "seed": seed,
                 "last_close": last_close,
                 "actual_close": actual,
                 "predicted_close": predicted,
                 "score": model_score,
-            })
+            }
+            if distribution is not None and probabilistic_score is not None:
+                path_record["quantile_predictions"] = distribution
+                path_record["probabilistic_score"] = probabilistic_score
+                distribution_scores.setdefault(scenario.name, {})[path_id] = probabilistic_score
+            record_score(model_key, scenario.name, path_id, path_record)
 
             if path_id < METAMORPHIC_PATHS_PER_SCENARIO:
                 transformations = (
@@ -178,6 +208,37 @@ def run_benchmark(forecaster=None) -> dict:
                     replicates=BOOTSTRAP_REPLICATES,
                 ),
             }
+            path_distribution_scores = distribution_scores.get(scenario, {})
+            common_distribution_ids = sorted(set(ordered_ids) & path_distribution_scores.keys())
+            if model == model_key and common_distribution_ids:
+                by_path = [path_distribution_scores[path_id] for path_id in common_distribution_ids]
+                distribution_summary = {
+                    "n_paths": len(by_path),
+                    "nominal_coverage_80": 0.8,
+                    "pinball_loss": {
+                        level: path_bootstrap_interval(
+                            [item["pinball_loss"][level] for item in by_path],
+                            seed=BOOTSTRAP_SEED + model_index * 1000 + scenario_index + offset,
+                            replicates=BOOTSTRAP_REPLICATES,
+                        )
+                        for offset, level in enumerate(("0.1", "0.5", "0.9"))
+                    },
+                    "coverage_80": path_bootstrap_interval(
+                        [item["coverage_80"] for item in by_path],
+                        seed=BOOTSTRAP_SEED + model_index * 1000 + scenario_index + 20,
+                        replicates=BOOTSTRAP_REPLICATES,
+                    ),
+                    "interval_width_80": path_bootstrap_interval(
+                        [item["interval_width_80"] for item in by_path],
+                        seed=BOOTSTRAP_SEED + model_index * 1000 + scenario_index + 40,
+                        replicates=BOOTSTRAP_REPLICATES,
+                    ),
+                    "quantile_crossing_count": sum(
+                        item["quantile_crossings"] for item in by_path
+                    ),
+                    "forecast_points": sum(item["forecast_points"] for item in by_path),
+                }
+                summary[model][scenario]["probabilistic"] = distribution_summary
 
     paired_differences = {}
     paired_realized_variance_differences = {}
@@ -331,6 +392,7 @@ def run_benchmark(forecaster=None) -> dict:
                 "top_p": getattr(forecaster, "top_p", None),
                 "sample_count": getattr(forecaster, "sample_count", None),
             },
+            "quantile_levels": list(getattr(forecaster, "quantile_levels", [])),
             "forecast_count": sum(len(v) for v in scores.get(model_key, {}).values()),
             "failure_count": len(model_failures),
             "failures": model_failures,

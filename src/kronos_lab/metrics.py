@@ -84,6 +84,54 @@ def score_forecast(actual: list[float], predicted: list[float], last_close: floa
     return result
 
 
+def score_quantile_forecast(
+    actual: list[float],
+    quantiles: dict[str, list[float]],
+    last_close: float,
+) -> dict[str, float | int | dict[str, float]]:
+    """Score q10/q50/q90 forecasts on cumulative log returns for one path."""
+    levels = ("0.1", "0.5", "0.9")
+    if (
+        not actual
+        or any(level not in quantiles for level in levels)
+        or any(len(quantiles[level]) != len(actual) for level in levels)
+        or not math.isfinite(last_close)
+        or last_close <= 0
+    ):
+        raise ValueError("quantile forecasts must include equal-length q10, q50, and q90 values")
+    if any(
+        not math.isfinite(value) or value <= 0
+        for values in (actual, *(quantiles[level] for level in levels))
+        for value in values
+    ):
+        raise ValueError("actual and quantile close prices must be positive and finite")
+
+    origin = math.log(last_close)
+    observed = [math.log(value) - origin for value in actual]
+    predicted = {
+        level: [math.log(value) - origin for value in quantiles[level]] for level in levels
+    }
+    pinball = {}
+    for level in levels:
+        q = float(level)
+        errors = [y - forecast for y, forecast in zip(observed, predicted[level])]
+        pinball[level] = sum(max(q * error, (q - 1) * error) for error in errors) / len(errors)
+
+    lower = predicted["0.1"]
+    upper = predicted["0.9"]
+    return {
+        "pinball_loss": pinball,
+        "coverage_80": sum(lo <= y <= hi for lo, y, hi in zip(lower, observed, upper))
+        / len(observed),
+        "interval_width_80": sum(hi - lo for lo, hi in zip(lower, upper)) / len(observed),
+        "quantile_crossings": sum(
+            lo > med or med > hi
+            for lo, med, hi in zip(lower, predicted["0.5"], upper)
+        ),
+        "forecast_points": len(observed),
+    }
+
+
 def path_bootstrap_interval(
     path_level_values: list[float], *, seed: int, replicates: int
 ) -> dict[str, float]:

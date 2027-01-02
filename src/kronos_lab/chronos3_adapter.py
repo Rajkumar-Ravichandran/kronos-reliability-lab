@@ -9,6 +9,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 MODEL_ID = "amazon/chronos-3-tiny"
 MODEL_REVISION = "54f1ce6f9b179e4d276c025ba91ccb17c93df235"
+QUANTILE_LEVELS = (0.1, 0.5, 0.9)
 
 
 def validate_close_forecasts(values, horizon: int) -> list[float]:
@@ -23,8 +24,21 @@ def validate_close_forecasts(values, horizon: int) -> list[float]:
     return result
 
 
+def validate_quantile_forecasts(predictions, horizon: int) -> dict[str, list[float]]:
+    if not hasattr(predictions, "columns"):
+        raise ValueError("Chronos-3 returned no quantile table")
+    result = {}
+    for level in QUANTILE_LEVELS:
+        name = str(level)
+        if name not in predictions.columns:
+            raise ValueError(f"Chronos-3 returned no {name} quantile column")
+        result[name] = validate_close_forecasts(predictions[name].tolist(), horizon)
+    return result
+
+
 class Chronos3Forecaster:
     model_key = "chronos3"
+    quantile_levels = QUANTILE_LEVELS
     tokenizer_id = "not_applicable"
     tokenizer_revision = "not_applicable"
     temperature = None
@@ -52,6 +66,27 @@ class Chronos3Forecaster:
         x_timestamps=None,
         y_timestamps=None,
     ) -> list[float]:
+        return self.predict_distribution(
+            candles,
+            context_start=context_start,
+            context_end=context_end,
+            horizon=horizon,
+            seed=seed,
+            x_timestamps=x_timestamps,
+            y_timestamps=y_timestamps,
+        )["0.5"]
+
+    def predict_distribution(
+        self,
+        candles,
+        *,
+        context_start: int,
+        context_end: int,
+        horizon: int,
+        seed: int,
+        x_timestamps=None,
+        y_timestamps=None,
+    ) -> dict[str, list[float]]:
         import pandas as pd
 
         context = candles[context_start:context_end]
@@ -71,7 +106,7 @@ class Chronos3Forecaster:
         predictions = self.pipeline.predict_df(
             context_df,
             prediction_length=horizon,
-            quantile_levels=[0.5],
+            quantile_levels=list(QUANTILE_LEVELS),
             id_column="item_id",
             timestamp_column="timestamp",
             target="target",
@@ -80,7 +115,7 @@ class Chronos3Forecaster:
             raise ValueError("Chronos-3 returned no prediction column")
         if "item_id" in predictions.columns:
             predictions = predictions.loc[predictions["item_id"] == "kronos-lab-path"]
-        return validate_close_forecasts(predictions["predictions"].tolist(), horizon)
+        return validate_quantile_forecasts(predictions, horizon)
 
 
 def load_chronos3(

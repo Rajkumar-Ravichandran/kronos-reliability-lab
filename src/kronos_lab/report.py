@@ -65,6 +65,30 @@ def render_report(result: dict) -> str:
                 f"<td>{interval['n_paths']}</td></tr>"
             )
 
+    probabilistic_rows = []
+    for model_name, scenarios in result["metrics"].items():
+        for scenario_name, metrics in scenarios.items():
+            probabilistic = metrics.get("probabilistic")
+            if probabilistic is None:
+                continue
+            coverage = probabilistic["coverage_80"]
+            width = probabilistic["interval_width_80"]
+            crossings = (
+                f"{probabilistic['quantile_crossing_count']} / "
+                f"{probabilistic['forecast_points']}"
+            )
+            for level, interval in probabilistic["pinball_loss"].items():
+                probabilistic_rows.append(
+                    f"<tr><td>{escape(model_name)}</td><td>{escape(scenario_name)}</td>"
+                    f"<td>{escape(level)}</td><td>{interval['mean']:.6f} "
+                    f"({interval['low_95']:.6f}–{interval['high_95']:.6f})</td>"
+                    f"<td>{coverage['mean']:.3f} "
+                    f"({coverage['low_95']:.3f}–{coverage['high_95']:.3f})</td>"
+                    f"<td>{width['mean']:.6f} "
+                    f"({width['low_95']:.6f}–{width['high_95']:.6f})</td>"
+                    f"<td>{crossings}</td><td>{probabilistic['n_paths']}</td></tr>"
+                )
+
     model = result["model"]
     model_line = "No model checkpoint was loaded."
     if model:
@@ -101,6 +125,7 @@ svg{{width:100%;height:auto;background:#f8faf9;border-radius:12px}}small{{color:
 <h2>Paired forecast differences</h2><p>Each value is the first forecast minus the second forecast. Negative values favor the first forecast. The bootstrap resamples matched paths.</p><ul>{''.join(pair_rows)}</ul>
 <h2>Grouped stress-family differences</h2><p>These descriptive groups combine the frozen scenarios listed in the run protocol. Each difference is the first forecast minus the second. Negative values favor the first forecast. Intervals resample independent paths, not individual forecast steps. Grouped results can hide differences between scenarios, so use them with the scenario-level table above.</p>
 <table><thead><tr><th>Scenario family</th><th>Paired comparison</th><th>Mean difference</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(family_rows)}</tbody></table>
+{'' if not probabilistic_rows else '<h2>Chronos-3 probabilistic forecast checks</h2><p>Pinball loss, coverage, and interval width use cumulative log returns from the forecast origin. The q0.1–q0.9 interval has nominal 80% coverage. Intervals bootstrap independent paths, not forecast points. A crossing occurs when adjacent predicted quantiles are out of order.</p><table><thead><tr><th>Model</th><th>Scenario</th><th>Quantile</th><th>Pinball loss, mean (95% path interval)</th><th>80% interval coverage (95% path interval)</th><th>Width (95% path interval)</th><th>Crossings / points</th><th>Paths</th></tr></thead><tbody>' + ''.join(probabilistic_rows) + '</tbody></table>'}
 <h2>Secondary realized-variance diagnostic</h2><p>For each path, realized variance is the sum of squared close-to-close log returns over the horizon, following the paper's price-path approach. This score compares one forecast path with one realized path. It does not measure calibration of a forecast distribution. Lower absolute error is better.</p>
 <table><thead><tr><th>Forecast</th><th>Scenario</th><th>Mean absolute variance error</th><th>95% path-bootstrap interval</th><th>Independent paths</th></tr></thead><tbody>{''.join(variance_rows)}</tbody></table>
 <h3>Paired realized-variance differences</h3><p>Each value is the first forecast minus the second. Negative values favor the first forecast.</p><ul>{''.join(variance_pair_rows)}</ul>
