@@ -92,7 +92,7 @@ h1{{font-size:2.2rem;line-height:1.15}}.callout{{background:#eef7f6;padding:18px
 table{{border-collapse:collapse;width:100%;margin:20px 0}}th,td{{text-align:left;padding:10px;border-bottom:1px solid #d8e0e2}}
 svg{{width:100%;height:auto;background:#f8faf9;border-radius:12px}}small{{color:#58696d}}code{{overflow-wrap:anywhere}}
 </style></head><body><main><small>MODEL AUDIT · CONTROLLED SYNTHETIC PROCESSES</small>
-<h1>When does Kronos beat a simple forecast?</h1>
+<h1>How does the model compare with simple forecasts?</h1>
 <p class="callout">This report compares the mean absolute cumulative log-return error at each forecast step. It is the distance between actual and predicted log returns from the forecast origin, averaged over the 16-step horizon. Lower values mean lower error. The step-direction score uses adjacent close-to-close returns, excludes flat actual steps, and counts a forecast tie as incorrect. It is secondary. These results do not show a trading edge or predict market returns.</p>
 <h2>Forecast error by scenario</h2>
 <svg viewBox="0 0 680 {max(70, len(bars) * 28 + 14)}" role="img" aria-label="Mean absolute cumulative log-return error by model and scenario">{''.join(svg_rows)}</svg>

@@ -86,3 +86,27 @@ def test_forecaster_is_scored_on_all_paths_and_compared_with_baselines():
         == 60
     )
     assert result["metamorphic"]["scale_point_comparisons"] == 480
+
+
+def test_chronos3_forecaster_uses_its_own_model_key_in_reports():
+    class Chronos3Fixture:
+        model_key = "chronos3"
+        model_id = "amazon/chronos-3-tiny"
+        model_revision = "fixture-sha"
+        tokenizer_id = "not_applicable"
+        tokenizer_revision = "not_applicable"
+        device = "cpu"
+        torch_version = "fixture"
+        source_revision = "fixture"
+
+        def __call__(self, candles, *, context_start, context_end, horizon, seed):
+            close = candles[context_end - 1].close
+            return [close] * horizon
+
+    result = run_benchmark(forecaster=Chronos3Fixture())
+    assert result["model_status"] == "complete"
+    assert result["model"]["forecast_count"] == 120
+    assert result["metrics"]["chronos3"]["zero_drift"]["n_paths"] == 20
+    assert "chronos3_minus_zero_return" in result["paired_comparisons"]["zero_drift"]
+    assert "chronos3_minus_context_drift" in result["scenario_family_comparisons"]["drift"]["comparisons"]
+    assert "chronos3" in render_report(result)

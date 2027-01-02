@@ -66,6 +66,24 @@ The default model and tokenizer use pinned revisions. The run uses 96 hourly can
 
 `--device auto` selects Apple Metal when available. It selects CUDA next, then CPU. Set `--device mps`, `--device cuda:0`, or `--device cpu` to choose explicitly.
 
+## Evaluate the latest Chronos model
+
+Chronos-3 Tiny is an optional, Apache-2.0 time-series model with a 49.5 MB checkpoint. This
+command evaluates its median forecast on the same 120 frozen synthetic paths and 30 price
+transformation checks used by the Kronos run. It records the exact checkpoint revision and package
+version, compares paired path errors with both simple forecasts, and writes the same JSON and HTML
+artifacts. It does not use Chronos-3's optional text steering or make claims about real-market
+performance.
+
+```bash
+python -m pip install -e '.[chronos3,test]'
+kronos-lab run-chronos3 --device cpu --out artifacts/chronos3-tiny-run
+```
+
+The optional dependency is pinned to Chronos Forecasting 3.0.0. The command downloads the public
+49.5 MB model checkpoint on first use. It does not need an API key. Use `--device cuda:0` when CUDA
+is available. CPU is the default when `--device auto` is used.
+
 ## What the benchmark tests
 
 - Six controlled processes, including zero drift, positive and negative drift, an already-observed volatility shift, a volatility change beginning at the first forecast candle, and unit-variance Student-t shocks with three degrees of freedom.

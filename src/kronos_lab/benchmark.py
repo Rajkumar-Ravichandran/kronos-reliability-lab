@@ -62,6 +62,7 @@ def protocol_hash() -> str:
 
 
 def run_benchmark(forecaster=None) -> dict:
+    model_key = getattr(forecaster, "model_key", "kronos") if forecaster is not None else "kronos"
     scores: dict[str, dict[str, dict[int, dict]]] = {}
     path_results: dict[str, dict[str, list[dict]]] = {}
     model_failures: list[dict] = []
@@ -117,7 +118,7 @@ def run_benchmark(forecaster=None) -> dict:
                 })
                 continue
 
-            record_score("kronos", scenario.name, path_id, {
+            record_score(model_key, scenario.name, path_id, {
                 "path_id": path_id,
                 "seed": seed,
                 "last_close": last_close,
@@ -191,15 +192,15 @@ def run_benchmark(forecaster=None) -> dict:
                 for i in sorted(zero_by_id.keys() & drift_by_id.keys())
             ]
         }
-        if forecaster is not None and scenario.name in scenario_scores.get("kronos", {}):
-            model_by_id = scenario_scores["kronos"][scenario.name]
+        if forecaster is not None and scenario.name in scenario_scores.get(model_key, {}):
+            model_by_id = scenario_scores[model_key][scenario.name]
             common_ids = sorted(zero_by_id.keys() & drift_by_id.keys() & model_by_id.keys())
-            contrasts["kronos_minus_zero_return"] = [
+            contrasts[f"{model_key}_minus_zero_return"] = [
                 model_by_id[i]["mean_abs_cumulative_log_return_error"]
                 - zero_by_id[i]["mean_abs_cumulative_log_return_error"]
                 for i in common_ids
             ]
-            contrasts["kronos_minus_context_drift"] = [
+            contrasts[f"{model_key}_minus_context_drift"] = [
                 model_by_id[i]["mean_abs_cumulative_log_return_error"]
                 - drift_by_id[i]["mean_abs_cumulative_log_return_error"]
                 for i in common_ids
@@ -231,17 +232,17 @@ def run_benchmark(forecaster=None) -> dict:
         }
         model_variance_scores = {
             path_id: record["realized_variance_absolute_error"]
-            for path_id, record in scores.get("kronos", {}).get(scenario.name, {}).items()
+            for path_id, record in scores.get(model_key, {}).get(scenario.name, {}).items()
         }
         common_variance_ids = sorted(
             set(common_variance_ids) & model_variance_scores.keys()
         )
         if common_variance_ids:
-            variance_contrasts["kronos_minus_zero_return"] = [
+            variance_contrasts[f"{model_key}_minus_zero_return"] = [
                 model_variance_scores[path_id] - zero_variance_scores[path_id]
                 for path_id in common_variance_ids
             ]
-            variance_contrasts["kronos_minus_context_drift"] = [
+            variance_contrasts[f"{model_key}_minus_context_drift"] = [
                 model_variance_scores[path_id] - drift_variance_scores[path_id]
                 for path_id in common_variance_ids
             ]
@@ -269,15 +270,15 @@ def run_benchmark(forecaster=None) -> dict:
                 - zero_by_id[path_id]["mean_abs_cumulative_log_return_error"]
                 for path_id in common_ids
             )
-            model_by_id = scores.get("kronos", {}).get(scenario_name, {})
+            model_by_id = scores.get(model_key, {}).get(scenario_name, {})
             model_ids = sorted(set(common_ids) & model_by_id.keys())
             if model_ids:
-                comparisons.setdefault("kronos_minus_zero_return", []).extend(
+                comparisons.setdefault(f"{model_key}_minus_zero_return", []).extend(
                     model_by_id[path_id]["mean_abs_cumulative_log_return_error"]
                     - zero_by_id[path_id]["mean_abs_cumulative_log_return_error"]
                     for path_id in model_ids
                 )
-                comparisons.setdefault("kronos_minus_context_drift", []).extend(
+                comparisons.setdefault(f"{model_key}_minus_context_drift", []).extend(
                     model_by_id[path_id]["mean_abs_cumulative_log_return_error"]
                     - drift_by_id[path_id]["mean_abs_cumulative_log_return_error"]
                     for path_id in model_ids
@@ -306,6 +307,7 @@ def run_benchmark(forecaster=None) -> dict:
         "src/kronos_lab/metrics.py",
         "src/kronos_lab/report.py",
         "src/kronos_lab/kronos_adapter.py",
+        "src/kronos_lab/chronos3_adapter.py",
         "src/kronos_lab/cli.py",
         "pyproject.toml",
     )
@@ -317,11 +319,11 @@ def run_benchmark(forecaster=None) -> dict:
     model_info = None
     if forecaster is not None:
         model_info = {
-            "id": forecaster.model_id,
-            "revision": forecaster.model_revision,
-            "tokenizer_id": forecaster.tokenizer_id,
-            "tokenizer_revision": forecaster.tokenizer_revision,
-            "device": forecaster.device,
+            "id": getattr(forecaster, "model_id", "unknown"),
+            "revision": getattr(forecaster, "model_revision", "unknown"),
+            "tokenizer_id": getattr(forecaster, "tokenizer_id", "not_applicable"),
+            "tokenizer_revision": getattr(forecaster, "tokenizer_revision", "not_applicable"),
+            "device": getattr(forecaster, "device", "unknown"),
             "torch_version": getattr(forecaster, "torch_version", "unknown"),
             "upstream_source_revision": getattr(forecaster, "source_revision", "unknown"),
             "sampling": {
@@ -329,7 +331,7 @@ def run_benchmark(forecaster=None) -> dict:
                 "top_p": getattr(forecaster, "top_p", None),
                 "sample_count": getattr(forecaster, "sample_count", None),
             },
-            "forecast_count": sum(len(v) for v in scores.get("kronos", {}).values()),
+            "forecast_count": sum(len(v) for v in scores.get(model_key, {}).values()),
             "failure_count": len(model_failures),
             "failures": model_failures,
             "metamorphic_failure_count": len(metamorphic_failures),
