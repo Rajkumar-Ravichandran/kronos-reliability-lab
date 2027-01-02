@@ -129,7 +129,7 @@ def evaluate_volatility(
     training_window: int = 252,
 ) -> dict:
     """Score lagged baselines and first-step Kronos forecasts at shared quarterly origins."""
-    if training_window < 5:
+    if type(training_window) is not int or training_window < 5:
         raise ValueError("training_window must be at least five sessions")
     model_by_key = {}
     for case in model_cases:
@@ -224,7 +224,10 @@ def evaluate_volatility(
             if summaries[model]["by_quarter"] else None
             for metric in metric_names
         }
-    protocol = {**VOLATILITY_PROTOCOL, "training_window_sessions": training_window}
+    protocol = {
+        **VOLATILITY_PROTOCOL,
+        "har_training_window_sessions": training_window,
+    }
     return {
         "protocol": protocol,
         "protocol_sha256": hashlib.sha256(
