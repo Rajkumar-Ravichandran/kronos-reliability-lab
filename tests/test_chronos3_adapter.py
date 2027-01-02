@@ -11,6 +11,7 @@ from kronos_lab.chronos3_adapter import (
     Chronos3Forecaster,
     load_chronos3,
     validate_close_forecasts,
+    validate_quantile_forecasts,
 )
 from kronos_lab.data import Candle
 
@@ -35,6 +36,19 @@ def test_close_outputs_require_exact_horizon_and_positive_finite_values():
             validate_close_forecasts([1.0, invalid], 2)
 
 
+def test_quantile_outputs_require_all_levels_and_exact_horizon():
+    frame = pd.DataFrame({"0.1": [9, 10], "0.5": [10, 11], "0.9": [11, 12]})
+    assert validate_quantile_forecasts(frame, 2) == {
+        "0.1": [9.0, 10.0],
+        "0.5": [10.0, 11.0],
+        "0.9": [11.0, 12.0],
+    }
+    with pytest.raises(ValueError, match="no 0.9 quantile column"):
+        validate_quantile_forecasts(frame.drop(columns="0.9"), 2)
+    with pytest.raises(ValueError, match="Expected 2"):
+        validate_quantile_forecasts(frame.iloc[:1], 2)
+
+
 def test_adapter_passes_only_context_and_reads_median_predictions():
     candles = [
         Candle(index, close, close + 1, close - 1, close, 100)
@@ -47,7 +61,13 @@ def test_adapter_passes_only_context_and_reads_median_predictions():
         def predict_df(self, context_df, **kwargs):
             calls.append((context_df.copy(), kwargs))
             return pd.DataFrame(
-                {"item_id": ["kronos-lab-path"] * 2, "predictions": [12.5, 13.0]}
+                {
+                    "item_id": ["kronos-lab-path"] * 2,
+                    "predictions": [12.5, 13.0],
+                    "0.1": [12.0, 12.5],
+                    "0.5": [12.5, 13.0],
+                    "0.9": [13.0, 13.5],
+                }
             )
 
     model = Chronos3Forecaster(
@@ -68,7 +88,7 @@ def test_adapter_passes_only_context_and_reads_median_predictions():
     assert frame["timestamp"].tolist() == list(timestamps)
     assert options == {
         "prediction_length": 2,
-        "quantile_levels": [0.5],
+        "quantile_levels": [0.1, 0.5, 0.9],
         "id_column": "item_id",
         "timestamp_column": "timestamp",
         "target": "target",

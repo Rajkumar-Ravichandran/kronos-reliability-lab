@@ -1,4 +1,5 @@
 from kronos_lab.benchmark import protocol_hash, run_benchmark
+from kronos_lab.metrics import score_quantile_forecast
 from kronos_lab.report import render_report
 
 
@@ -103,6 +104,14 @@ def test_chronos3_forecaster_uses_its_own_model_key_in_reports():
             close = candles[context_end - 1].close
             return [close] * horizon
 
+        def predict_distribution(self, candles, *, context_start, context_end, horizon, seed):
+            close = candles[context_end - 1].close
+            return {
+                "0.1": [close * 0.99] * horizon,
+                "0.5": [close] * horizon,
+                "0.9": [close * 1.01] * horizon,
+            }
+
     result = run_benchmark(forecaster=Chronos3Fixture())
     assert result["model_status"] == "complete"
     assert result["model"]["forecast_count"] == 120
@@ -110,3 +119,38 @@ def test_chronos3_forecaster_uses_its_own_model_key_in_reports():
     assert "chronos3_minus_zero_return" in result["paired_comparisons"]["zero_drift"]
     assert "chronos3_minus_context_drift" in result["scenario_family_comparisons"]["drift"]["comparisons"]
     assert "chronos3" in render_report(result)
+    probabilistic = result["metrics"]["chronos3"]["zero_drift"]["probabilistic"]
+    assert probabilistic["n_paths"] == 20
+    assert probabilistic["forecast_points"] == 320
+    assert probabilistic["quantile_crossing_count"] == 0
+    assert set(probabilistic["pinball_loss"]) == {"0.1", "0.5", "0.9"}
+    assert len(result["path_results"]["chronos3"]["zero_drift"][0]["quantile_predictions"]["0.9"]) == 16
+    assert "Chronos-3 probabilistic forecast checks" in render_report(result)
+
+
+def test_quantile_scores_use_path_values_and_report_crossings():
+    score = score_quantile_forecast(
+        [110.0, 90.0],
+        {
+            "0.1": [100.0, 95.0],
+            "0.5": [105.0, 100.0],
+            "0.9": [120.0, 110.0],
+        },
+        100.0,
+    )
+    assert score["coverage_80"] == 0.5
+    assert score["forecast_points"] == 2
+    assert score["quantile_crossings"] == 0
+    assert score["interval_width_80"] > 0
+    assert set(score["pinball_loss"]) == {"0.1", "0.5", "0.9"}
+
+    crossed = score_quantile_forecast(
+        [101.0, 99.0],
+        {
+            "0.1": [102.0, 98.0],
+            "0.5": [101.0, 99.0],
+            "0.9": [100.0, 100.0],
+        },
+        100.0,
+    )
+    assert crossed["quantile_crossings"] == 1
